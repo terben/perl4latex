@@ -1,0 +1,534 @@
+﻿; =============================================================================
+;  TLPerl-Installer - Inno-Setup-Skript
+; =============================================================================
+;  Nicht direkt kompilieren, sondern ueber  scripts\build.ps1  bauen.
+;  build.ps1 liest config\project.json und das Staging-Ergebnis von
+;  fetch-tlperl.ps1 und uebergibt alle Werte als /D-Definitionen an ISCC.
+;
+;  Benoetigt Inno Setup 7 (Version: siehe config\upstream.json -> innoSetup).
+;  Datei muss als UTF-8 MIT BOM gespeichert sein (Umlaute in den Meldungen).
+; =============================================================================
+
+#ifndef AppVersion
+  #error "AppVersion fehlt. Bitte mit scripts\build.ps1 bauen."
+#endif
+#ifndef AppGuid
+  #error "AppGuid fehlt. Bitte mit scripts\build.ps1 bauen."
+#endif
+#ifndef StageDir
+  #error "StageDir fehlt. Bitte mit scripts\build.ps1 bauen."
+#endif
+#ifndef MaxRelPathLen
+  #define MaxRelPathLen 120
+#endif
+
+[Setup]
+; Stabile Identitaet: NIE aendern, sonst werden Upgrades nicht mehr erkannt.
+AppId={{{#AppGuid}}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion} (Perl {#PerlVersion})
+AppPublisher={#AppPublisher}
+#if ProjectUrl != ""
+AppPublisherURL={#ProjectUrl}
+AppSupportURL={#ProjectUrl}
+AppUpdatesURL={#ProjectUrl}
+#endif
+AppComments=Perl {#PerlVersion} (TLPerl aus TeX Live {#TLRelease}) fuer Latexmk/MiKTeX
+VersionInfoVersion={#AppVersionNumeric}
+VersionInfoProductName={#AppName}
+VersionInfoProductVersion={#AppVersionNumeric}
+VersionInfoDescription={#AppName} Setup (Perl {#PerlVersion}, x64)
+
+; --- Nur fuer den aktuellen Benutzer, niemals Administratorrechte ----------
+PrivilegesRequired=lowest
+DefaultDirName={localappdata}\{#AppName}
+UsePreviousAppDir=yes
+DisableDirPage=auto
+DisableProgramGroupPage=yes
+DisableWelcomePage=yes
+
+; --- Plattform: TLPerl ist ein 64-Bit-x64-Programm. Laeuft auch auf ARM64
+;     (Windows 11, x64-Emulation). TeX Live unterstuetzt offiziell Windows 10+.
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+
+; --- PATH-Aenderung an laufende Programme melden (WM_SETTINGCHANGE) ----------
+ChangesEnvironment=yes
+
+; --- Laufende perl.exe beim Upgrade erkennen (Restart Manager) --------------
+CloseApplications=yes
+RestartApplications=no
+
+; --- Ausgabe ----------------------------------------------------------------
+OutputDir={#OutputDir}
+OutputBaseFilename={#OutputBaseFilename}
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+ShowLanguageDialog=auto
+SetupLogging=yes
+UninstallDisplayName={#AppName} (Perl {#PerlVersion})
+
+#ifdef SignToolName
+; Optionale Code-Signatur (siehe docs/MAINTENANCE.md, Abschnitt Signierung).
+SignTool={#SignToolName}
+SignedUninstaller=yes
+#endif
+
+[Languages]
+; Erster Eintrag = Vorgabe, wenn die Windows-Sprache keiner Sprache entspricht.
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+
+[CustomMessages]
+en.ErrNonAnsiPath=The selected folder contains characters that Perl cannot handle on this system:%n%n%1%n%nPerl (and therefore Latexmk) only works in folders whose names can be written in the Windows system code page. Please choose a folder with a simpler name, for example:%n%nC:\TLPerl
+de.ErrNonAnsiPath=Der gewählte Ordner enthält Zeichen, mit denen Perl auf diesem System nicht umgehen kann:%n%n%1%n%nPerl (und damit Latexmk) funktioniert nur in Ordnern, deren Name in der Windows-Systemcodepage darstellbar ist. Bitte wählen Sie einen Ordner mit einfacherem Namen, zum Beispiel:%n%nC:\TLPerl
+en.ErrBadChar=The folder name must not contain a semicolon or a percent sign:%n%n%1
+de.ErrBadChar=Der Ordnername darf kein Semikolon und kein Prozentzeichen enthalten:%n%n%1
+en.ErrTooLong=The folder path is too long (%2 characters, at most %3 allowed):%n%n%1
+de.ErrTooLong=Der Ordnerpfad ist zu lang (%2 Zeichen, höchstens %3 erlaubt):%n%n%1
+en.ErrNotEmpty=The folder already exists and contains other files:%n%n%1%n%nTo protect your files, TLPerl can only be installed into an empty folder, a new folder or an existing TLPerl folder.
+de.ErrNotEmpty=Der Ordner existiert bereits und enthält andere Dateien:%n%n%1%n%nZum Schutz Ihrer Dateien kann TLPerl nur in einen leeren Ordner, einen neuen Ordner oder einen bestehenden TLPerl-Ordner installiert werden.
+en.ReadyPath=The following folder will be added to the PATH of your user account (other entries remain unchanged):
+de.ReadyPath=Folgender Ordner wird zum PATH Ihres Benutzerkontos hinzugefügt (alle anderen Einträge bleiben unverändert):
+en.OtherPerl=Note: another Perl installation was found. It comes first in the PATH and will therefore continue to be used. It is neither changed nor disabled:
+de.OtherPerl=Hinweis: Es wurde bereits eine andere Perl-Installation gefunden. Sie steht im PATH vor TLPerl und wird deshalb weiterhin verwendet. Sie wird weder verändert noch deaktiviert:
+en.PerlEnvVars=Note: the following environment variables are set and may interfere with TLPerl:
+de.PerlEnvVars=Hinweis: Folgende Umgebungsvariablen sind gesetzt und können TLPerl stören:
+en.FinishedText=TLPerl has been installed successfully.%n%nIMPORTANT: Close Visual Studio Code completely (all windows) and start it again. Also close any open command prompt or PowerShell windows. Only newly started programs will find Perl.%n%nTo check, open a new PowerShell window and type:%n    perl -v%n    latexmk -v
+de.FinishedText=TLPerl wurde erfolgreich installiert.%n%nWICHTIG: Beenden Sie Visual Studio Code vollständig (alle Fenster) und starten Sie es neu. Schließen Sie auch geöffnete Eingabeaufforderungen und PowerShell-Fenster. Nur neu gestartete Programme finden Perl.%n%nZur Kontrolle in einem neuen PowerShell-Fenster eingeben:%n    perl -v%n    latexmk -v
+en.FinishedOtherPerl=Another Perl installation comes first in the PATH and will be used by Latexmk:
+de.FinishedOtherPerl=Eine andere Perl-Installation steht im PATH vor TLPerl und wird von Latexmk verwendet:
+en.SelfTestFailed=TLPerl was copied, but the self-test failed: perl.exe could not be started or could not load its modules.%n%nPossible causes: security software blocked the program, or the environment variable PERL5LIB points to another Perl installation.%n%nSee "Troubleshooting" in the documentation.
+de.SelfTestFailed=TLPerl wurde kopiert, aber der Selbsttest ist fehlgeschlagen: perl.exe konnte nicht gestartet werden oder seine Module nicht laden.%n%nMögliche Ursachen: Eine Sicherheitssoftware hat das Programm blockiert, oder die Umgebungsvariable PERL5LIB verweist auf eine andere Perl-Installation.%n%nSiehe „Problemlösung“ in der Anleitung.
+en.PathWriteFailed=The PATH of your user account could not be changed. Please add the following folder manually:%n%n%1
+de.PathWriteFailed=Der PATH Ihres Benutzerkontos konnte nicht geändert werden. Bitte fügen Sie folgenden Ordner manuell hinzu:%n%n%1
+
+[InstallDelete]
+; Vor jeder (Neu-)Installation bzw. jedem Upgrade den kompletten Perl-Ordner
+; entfernen, damit keine Dateien einer aelteren Perl-Version uebrig bleiben.
+; Sicher, weil CheckInstallDir() nur leere, neue oder eigene Ordner zulaesst.
+Type: filesandordirs; Name: "{app}\perl"
+Type: filesandordirs; Name: "{app}\licenses"
+
+[Files]
+Source: "{#StageDir}\perl\*"; DestDir: "{app}\perl"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\TLPerl-Installer.json"; DestDir: "{app}"; Flags: ignoreversion
+
+[UninstallDelete]
+; Nur leere Ordner entfernen - niemals fremde Dateien.
+Type: dirifempty; Name: "{app}"
+
+[Code]
+const
+  { Hier merkt sich der Installer, welchen PATH-Eintrag ER SELBST hinzugefuegt hat. }
+  StateKey = 'Software\TLPerl\Installer';
+  UserEnvKey = 'Environment';
+  MachineEnvKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
+  MarkerFile = 'TLPerl-Installer.json';
+  MaxPathChars = 259;
+
+var
+  OtherPerls: String;    { gefundene fremde perl.exe im PATH, je Zeile eine }
+  PerlEnvVars: String;   { gesetzte PERL5LIB/PERLLIB/PERL5OPT }
+  SelfTestOk: Boolean;
+
+{ ---------------------------------------------------------------------------
+  Hilfsfunktionen fuer PATH-Listen
+  --------------------------------------------------------------------------- }
+
+{ Ersetzt %NAME% durch den Wert der Umgebungsvariablen (unbekannte bleiben stehen). }
+function ExpandEnvVars(const S: String): String;
+var
+  Rest, Name, Value: String;
+  P, Q: Integer;
+begin
+  Result := '';
+  Rest := S;
+  while True do
+  begin
+    P := Pos('%', Rest);
+    if P = 0 then Break;
+    Q := Pos('%', Copy(Rest, P + 1, Length(Rest)));
+    if Q = 0 then Break;
+    Name := Copy(Rest, P + 1, Q - 1);
+    Value := '';
+    if Name <> '' then Value := GetEnv(Name);
+    if Value <> '' then
+      Result := Result + Copy(Rest, 1, P - 1) + Value
+    else
+      Result := Result + Copy(Rest, 1, P + Q);
+    Rest := Copy(Rest, P + Q + 1, Length(Rest));
+  end;
+  Result := Result + Rest;
+end;
+
+{ Vergleichsform eines PATH-Eintrags: ohne Anfuehrungszeichen, expandiert,
+  ohne abschliessende Backslashes, klein geschrieben. }
+function NormalizeDir(const S: String): String;
+begin
+  Result := Trim(S);
+  if (Length(Result) >= 2) and (Copy(Result, 1, 1) = '"') and (Copy(Result, Length(Result), 1) = '"') then
+    Result := Copy(Result, 2, Length(Result) - 2);
+  Result := Trim(ExpandEnvVars(Result));
+  while (Length(Result) > 3) and (Copy(Result, Length(Result), 1) = '\') do
+    SetLength(Result, Length(Result) - 1);
+  Result := AnsiLowercase(Result);
+end;
+
+{ Zerlegt eine PATH-Liste an ';'. Leere Eintraege bleiben erhalten. }
+function SplitPathList(const S: String): TArrayOfString;
+var
+  I, Start, N: Integer;
+  AtEnd: Boolean;
+begin
+  N := 0;
+  Start := 1;
+  SetArrayLength(Result, 0);
+  for I := 1 to Length(S) + 1 do
+  begin
+    AtEnd := (I > Length(S));
+    if not AtEnd then
+      AtEnd := (S[I] = ';');
+    if AtEnd then
+    begin
+      SetArrayLength(Result, N + 1);
+      Result[N] := Copy(S, Start, I - Start);
+      N := N + 1;
+      Start := I + 1;
+    end;
+  end;
+end;
+
+function PathListContains(const PathValue, Dir: String): Boolean;
+var
+  Parts: TArrayOfString;
+  I: Integer;
+  Wanted: String;
+begin
+  Result := False;
+  Wanted := NormalizeDir(Dir);
+  Parts := SplitPathList(PathValue);
+  for I := 0 to GetArrayLength(Parts) - 1 do
+    if (Trim(Parts[I]) <> '') and (NormalizeDir(Parts[I]) = Wanted) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ Entfernt alle Eintraege, die Dir entsprechen. Alle anderen Eintraege bleiben
+  zeichengenau (inkl. Reihenfolge und unexpandierter %VARIABLEN%) erhalten. }
+function RemoveFromPathList(const PathValue, Dir: String): String;
+var
+  Parts: TArrayOfString;
+  I: Integer;
+  First: Boolean;
+  Wanted: String;
+begin
+  Result := '';
+  First := True;
+  Wanted := NormalizeDir(Dir);
+  Parts := SplitPathList(PathValue);
+  for I := 0 to GetArrayLength(Parts) - 1 do
+  begin
+    if (Trim(Parts[I]) <> '') and (NormalizeDir(Parts[I]) = Wanted) then
+      Continue;
+    if not First then Result := Result + ';';
+    Result := Result + Parts[I];
+    First := False;
+  end;
+end;
+
+{ ---------------------------------------------------------------------------
+  Pruefung des Zielordners
+  --------------------------------------------------------------------------- }
+
+{ True, wenn S verlustfrei in der Windows-ANSI-Codepage darstellbar ist.
+  TLPerl ermittelt seine Modulpfade (@INC) ueber ANSI-Funktionen; bei anderen
+  Zeichen findet Perl seine eigenen Module nicht mehr (getestet). }
+function IsAnsiRepresentable(const S: String): Boolean;
+var
+  A: AnsiString;
+  Back: String;
+begin
+  A := S;
+  Back := A;
+  Result := (Back = S);
+end;
+
+function IsDirEmpty(const Dir: String): Boolean;
+var
+  FindRec: TFindRec;
+begin
+  Result := True;
+  if FindFirst(AddBackslash(Dir) + '*', FindRec) then
+  try
+    repeat
+      if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+      begin
+        Result := False;
+        Exit;
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+{ Liefert '' wenn der Ordner geeignet ist, sonst eine Fehlermeldung. }
+function CheckInstallDir(const Dir: String): String;
+var
+  Limit: Integer;
+begin
+  Result := '';
+  if (Pos(';', Dir) > 0) or (Pos('%', Dir) > 0) then
+  begin
+    Result := FmtMessage(CustomMessage('ErrBadChar'), [Dir]);
+    Exit;
+  end;
+  if not IsAnsiRepresentable(Dir) then
+  begin
+    Result := FmtMessage(CustomMessage('ErrNonAnsiPath'), [Dir]);
+    Exit;
+  end;
+  Limit := MaxPathChars - 1 - {#MaxRelPathLen};
+  if Length(Dir) > Limit then
+  begin
+    Result := FmtMessage(CustomMessage('ErrTooLong'), [Dir, IntToStr(Length(Dir)), IntToStr(Limit)]);
+    Exit;
+  end;
+  if DirExists(Dir) and (not FileExists(AddBackslash(Dir) + MarkerFile)) and (not IsDirEmpty(Dir)) then
+  begin
+    Result := FmtMessage(CustomMessage('ErrNotEmpty'), [Dir]);
+    Exit;
+  end;
+end;
+
+{ ---------------------------------------------------------------------------
+  Erkennung vorhandener Perl-Installationen
+  --------------------------------------------------------------------------- }
+
+function OurBinDir(): String;
+begin
+  Result := AddBackslash(WizardDirValue) + 'perl\bin';
+end;
+
+procedure ScanPathForPerl(const PathValue: String);
+var
+  Parts: TArrayOfString;
+  I: Integer;
+  D, Exe: String;
+begin
+  Parts := SplitPathList(PathValue);
+  for I := 0 to GetArrayLength(Parts) - 1 do
+  begin
+    if Trim(Parts[I]) = '' then Continue;
+    if NormalizeDir(Parts[I]) = NormalizeDir(OurBinDir()) then Continue;
+    D := Trim(Parts[I]);
+    if (Length(D) >= 2) and (Copy(D, 1, 1) = '"') then D := Copy(D, 2, Length(D) - 2);
+    Exe := AddBackslash(ExpandEnvVars(D)) + 'perl.exe';
+    if FileExists(Exe) and (Pos(AnsiLowercase(Exe), AnsiLowercase(OtherPerls)) = 0) then
+      OtherPerls := OtherPerls + Exe + #13#10;
+  end;
+end;
+
+procedure DetectExistingPerl();
+var
+  Value: String;
+begin
+  OtherPerls := '';
+  PerlEnvVars := '';
+  { Reihenfolge wie bei Windows: zuerst System-PATH, dann Benutzer-PATH. }
+  if RegQueryStringValue(HKLM, MachineEnvKey, 'Path', Value) then ScanPathForPerl(Value);
+  if RegQueryStringValue(HKCU, UserEnvKey, 'Path', Value) then ScanPathForPerl(Value);
+  if GetEnv('PERL5LIB') <> '' then PerlEnvVars := PerlEnvVars + 'PERL5LIB=' + GetEnv('PERL5LIB') + #13#10;
+  if GetEnv('PERLLIB') <> '' then PerlEnvVars := PerlEnvVars + 'PERLLIB=' + GetEnv('PERLLIB') + #13#10;
+  if GetEnv('PERL5OPT') <> '' then PerlEnvVars := PerlEnvVars + 'PERL5OPT=' + GetEnv('PERL5OPT') + #13#10;
+  if OtherPerls <> '' then Log('Andere Perl-Installation(en) im PATH gefunden:' + #13#10 + OtherPerls)
+  else Log('Keine andere Perl-Installation im PATH gefunden.');
+  if PerlEnvVars <> '' then Log('Perl-Umgebungsvariablen gesetzt:' + #13#10 + PerlEnvVars);
+end;
+
+function Indent(const S, Space: String): String;
+begin
+  Result := S;
+  StringChangeEx(Result, #13#10, #13#10 + Space, True);
+  Result := Space + Trim(Result);
+end;
+
+{ ---------------------------------------------------------------------------
+  PATH des Benutzers aendern
+  --------------------------------------------------------------------------- }
+
+procedure RemoveRecordedPathEntry(const Entry: String);
+var
+  OldPath, NewPath: String;
+  Created: Cardinal;
+begin
+  if Entry = '' then Exit;
+  if not RegQueryStringValue(HKCU, UserEnvKey, 'Path', OldPath) then Exit;
+  NewPath := RemoveFromPathList(OldPath, Entry);
+  if NewPath = OldPath then
+  begin
+    Log('PATH enthaelt den eigenen Eintrag nicht (mehr); keine Aenderung.');
+    Exit;
+  end;
+  if (NewPath = '') and RegQueryDWordValue(HKCU, StateKey, 'PathValueCreated', Created) and (Created = 1) then
+  begin
+    RegDeleteValue(HKCU, UserEnvKey, 'Path');
+    Log('Benutzer-PATH war vor der Installation nicht vorhanden und wurde wieder entfernt.');
+  end
+  else
+  begin
+    RegWriteExpandStringValue(HKCU, UserEnvKey, 'Path', NewPath);
+    Log('Eigenen Eintrag aus dem Benutzer-PATH entfernt: ' + Entry);
+  end;
+end;
+
+procedure AddOwnPathEntry();
+var
+  Dir, OldPath, NewPath, Recorded: String;
+  Existed: Boolean;
+begin
+  Dir := ExpandConstant('{app}\perl\bin');
+
+  { Falls eine fruehere Installation einen ANDEREN Ordner eingetragen hat
+    (z. B. Installation mit /DIR an einen neuen Ort), diesen zuerst entfernen. }
+  if RegQueryStringValue(HKCU, StateKey, 'PathEntry', Recorded) and (NormalizeDir(Recorded) <> NormalizeDir(Dir)) then
+  begin
+    RemoveRecordedPathEntry(Recorded);
+    RegDeleteValue(HKCU, StateKey, 'PathEntry');
+  end;
+
+  Existed := RegQueryStringValue(HKCU, UserEnvKey, 'Path', OldPath);
+  if not Existed then OldPath := '';
+
+  if PathListContains(OldPath, Dir) then
+  begin
+    { Schon vorhanden (Reinstallation/Upgrade oder manuell eingetragen).
+      Nichts aendern. Nur wenn WIR ihn eingetragen hatten, bleibt er vermerkt. }
+    Log('Benutzer-PATH enthaelt den Ordner bereits: ' + Dir);
+    Exit;
+  end;
+
+  { Anhaengen, damit vorhandene Perl-Installationen ihren Vorrang behalten.
+    Endet der Wert auf ';', wird ';' wieder angehaengt, damit die
+    Deinstallation den urspruenglichen Wert zeichengenau wiederherstellt. }
+  if OldPath = '' then
+    NewPath := Dir
+  else if Copy(OldPath, Length(OldPath), 1) = ';' then
+    NewPath := OldPath + Dir + ';'
+  else
+    NewPath := OldPath + ';' + Dir;
+
+  if not RegWriteExpandStringValue(HKCU, UserEnvKey, 'Path', NewPath) then
+  begin
+    Log('FEHLER: Benutzer-PATH konnte nicht geschrieben werden.');
+    SuppressibleMsgBox(FmtMessage(CustomMessage('PathWriteFailed'), [Dir]), mbError, MB_OK, IDOK);
+    Exit;
+  end;
+  RegWriteStringValue(HKCU, StateKey, 'PathEntry', Dir);
+  if not Existed then RegWriteDWordValue(HKCU, StateKey, 'PathValueCreated', 1);
+  Log('Zum Benutzer-PATH hinzugefuegt: ' + Dir);
+end;
+
+{ ---------------------------------------------------------------------------
+  Selbsttest nach dem Kopieren
+  --------------------------------------------------------------------------- }
+
+function RunSelfTest(): Boolean;
+var
+  RC: Integer;
+begin
+  Result := Exec(ExpandConstant('{app}\perl\bin\perl.exe'),
+                 '-MCwd -MEncode -MDigest::MD5 -MTime::HiRes -MWin32 -e "exit 0"',
+                 ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, RC);
+  Result := Result and (RC = 0);
+  Log('Selbsttest perl.exe: Ergebnis=' + IntToStr(Ord(Result)) + ', Exit-Code=' + IntToStr(RC));
+end;
+
+{ ---------------------------------------------------------------------------
+  Inno-Setup-Ereignisse
+  --------------------------------------------------------------------------- }
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Err: String;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then
+  begin
+    Err := CheckInstallDir(WizardDirValue);
+    if Err <> '' then
+    begin
+      MsgBox(Err, mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
+{ Wird auch bei stiller Installation aufgerufen: letzte Sicherung. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := CheckInstallDir(WizardDirValue);
+  if Result <> '' then Log('Zielordner abgelehnt: ' + Result);
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  DetectExistingPerl();
+  Result := MemoDirInfo + NewLine + NewLine + CustomMessage('ReadyPath') + NewLine + Space + OurBinDir();
+  if OtherPerls <> '' then
+    Result := Result + NewLine + NewLine + CustomMessage('OtherPerl') + NewLine + Indent(OtherPerls, Space);
+  if PerlEnvVars <> '' then
+    Result := Result + NewLine + NewLine + CustomMessage('PerlEnvVars') + NewLine + Indent(PerlEnvVars, Space);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    DetectExistingPerl();
+    SelfTestOk := RunSelfTest();
+    if not SelfTestOk then
+      SuppressibleMsgBox(CustomMessage('SelfTestFailed'), mbError, MB_OK, IDOK);
+    AddOwnPathEntry();
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  Text: String;
+begin
+  if CurPageID = wpFinished then
+  begin
+    Text := CustomMessage('FinishedText');
+    if OtherPerls <> '' then
+      Text := Text + #13#10#13#10 + CustomMessage('FinishedOtherPerl') + #13#10 + Trim(OtherPerls);
+    WizardForm.FinishedLabel.Caption := Text;
+    WizardForm.FinishedLabel.AdjustHeight();
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Entry: String;
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    { Nur den Eintrag entfernen, den der Installer nachweislich selbst
+      hinzugefuegt hat. Manuell angelegte Eintraege bleiben bestehen. }
+    if RegQueryStringValue(HKCU, StateKey, 'PathEntry', Entry) then
+      RemoveRecordedPathEntry(Entry)
+    else
+      Log('Kein vom Installer angelegter PATH-Eintrag vermerkt; PATH bleibt unveraendert.');
+    RegDeleteKeyIncludingSubkeys(HKCU, StateKey);
+    RegDeleteKeyIfEmpty(HKCU, 'Software\TLPerl');
+  end;
+end;

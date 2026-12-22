@@ -1,0 +1,38 @@
+{
+  "_comment": "Zentrale Upstream-Konfiguration. Nur diese Datei muss bei einem gewoehnlichen TLPerl-Update angepasst werden (am besten mit scripts/update-upstream.ps1). Siehe docs/MAINTENANCE.md.",
+
+  "texlive": {
+    "release": "2026",
+    "snapshot": "20260301",
+    "description": "TeX Live 2026, Release-Schnappschuss des Netzwerkinstallers (install-tl.zip) im dauerhaften historic-Archiv von TUG",
+    "archiveFileName": "install-tl-2026-20260301.zip",
+    "urls": [
+      "https://ftp.tu-chemnitz.de/pub/tug/historic/systems/texlive/2026/install-tl.zip",
+      "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2026/install-tl.zip"
+    ],
+    "size": 25736787,
+    "sha256": "16894548ee3812727581dde08ceb7053d0e4a64bfdbdef2e9dd152930664de93",
+    "tlperlSubdir": "tlpkg/tlperl",
+    "expectedFileCount": 2002,
+    "expectedPerlVersion": "5.42.0",
+    "expectedArchname": "MSWin32-x64-multi-thread",
+    "verification": {
+      "method": "Inhalt von tlpkg/tlperl (2002 Dateien) per SHA-256 dateiweise identisch mit tlpkg/tlperl im GPG-signierten aktuellen tlnet-Installer (install-tl.zip.sha512.asc, Schluessel C78B82D8C79512F79CC0D7C80D5E5D9106BAB6BC)",
+      "referenceArchive": "https://ftp.tu-chemnitz.de/pub/tex/systems/texlive/tlnet/install-tl.zip (install-tl-20261222)",
+      "verifiedOn": "2026-12-22"
+    }
+  },
+
+  "texliveSigningKey": {
+    "fingerprint": "C78B82D8C79512F79CC0D7C80D5E5D9106BAB6BC",
+    "file": "config/texlive-signing-key.asc",
+    "referenceMirror": "https://ftp.tu-chemnitz.de/pub/tex/systems/texlive/tlnet"
+  },
+
+  "innoSetup": {
+    "version": "7.1.1",
+    "url": "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
+    "sha256": "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0",
+    "authenticodeSubjectContains": "Pyrsys B.V."
+  }
+}

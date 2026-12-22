@@ -1,0 +1,9 @@
+{
+  "_comment": "Identitaet und Version des Installer-Projekts. appId NIEMALS aendern: daran erkennt Windows/Inno Setup Upgrades. Siehe docs/MAINTENANCE.md, Abschnitt Versionen.",
+  "appName": "TLPerl",
+  "appId": "{EDBC885A-6002-4887-9C6D-3C602A18343F}",
+  "version": "1.0.0",
+  "publisher": "TLPerl-Installer-Projekt",
+  "projectUrl": "",
+  "architecture": "x64"
+}

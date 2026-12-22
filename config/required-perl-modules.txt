@@ -1,0 +1,32 @@
+# Perl-Module, die in der gebauten TLPerl-Umgebung vorhanden und ladbar sein muessen.
+# Wird von scripts/fetch-tlperl.ps1 (Build-Pruefung) und scripts/test.ps1 verwendet.
+#
+# Grundlage: alle "use"/"require"-Anweisungen in latexmk.pl 4.88 (MiKTeX 26.5),
+# ermittelt mit:  grep -nE '^\s*(use|require)\s+[A-Z]' latexmk.pl
+# plus "require Win32" (Codepage-Behandlung unter Windows) und die fuer die
+# Codepage-Konvertierung benoetigten Encode-Untermodule.
+# Bei neuen Latexmk-Versionen pruefen, ob neue Module hinzugekommen sind
+# (siehe docs/MAINTENANCE.md).
+#
+# Format: ein Modulname pro Zeile; Kommentare mit #.
+
+strict
+warnings
+Config
+Cwd
+Digest::MD5
+Encode
+Encode::Byte
+File::Basename
+File::Copy
+File::Find
+File::Glob
+File::Path
+File::Spec
+File::Spec::Functions
+FileHandle
+List::Util
+Time::HiRes
+Unicode::Normalize
+Win32
+sigtrap

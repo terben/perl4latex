@@ -1,0 +1,115 @@
+# Baut den TLPerl-Installer auf einem Windows-Runner, testet ihn und stellt
+# Installer + SHA-256 als Artefakte bereit. Bei einem Tag "v*" wird zusaetzlich
+# ein GitHub-Release als ENTWURF angelegt (manuelle Freigabe in der GitHub-Oberflaeche).
+# Beschreibung: docs/MAINTENANCE.md, Abschnitt "GitHub Actions".
+name: Build und Test
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: powershell   # Windows PowerShell 5.1 - wie bei den Anwendern
+    steps:
+      - name: Quellcode auschecken
+        uses: actions/checkout@v4
+
+      - name: Tag passt zur Projektversion?
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $v = (Get-Content config/project.json -Raw | ConvertFrom-Json).version
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME passt nicht zu config/project.json (version $v)." }
+
+      - name: Download-Cache (Upstream-Archive, Inno Setup)
+        uses: actions/cache@v4
+        with:
+          path: work/downloads
+          key: downloads-${{ hashFiles('config/upstream.json', 'tests/upgrade-baseline/*.json') }}
+
+      - name: Inno Setup installieren (festgelegte Version, Hash + Signatur geprueft)
+        run: ./scripts/install-build-tools.ps1
+
+      - name: Installer bauen
+        run: ./scripts/build.ps1
+
+      - name: Aeltere Version fuer den Upgrade-Test bauen (nur Test)
+        run: ./scripts/build.ps1 -UpstreamConfig tests/upgrade-baseline/upstream-tl2025.json -VersionOverride 0.9.0 -StageDir work/stage-baseline -OutputDir work/baseline-dist
+
+      # Die Runner-Images enthalten Strawberry Perl im System-PATH. Fuer einen
+      # aussagekraeftigen Test ("kein Perl vorhanden") werden alle Ordner mit
+      # perl.exe aus dem System-PATH der Registry genommen. Strawberry Perl wird
+      # danach im Test "anderes Perl vorhanden" gezielt wieder verwendet.
+      - name: Vorinstalliertes Perl aus dem System-PATH entfernen (nur Runner)
+        run: |
+          $m = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $removed = @(); $keep = @()
+          foreach ($d in $m -split ';') {
+            if ($d -and (Test-Path -LiteralPath (Join-Path ([Environment]::ExpandEnvironmentVariables($d)) 'perl.exe'))) { $removed += $d } else { $keep += $d }
+          }
+          [Environment]::SetEnvironmentVariable('Path', ($keep -join ';'), 'Machine')
+          "Entfernt: $($removed -join ', ')"
+          $other = $removed | Where-Object { $_ -match 'Strawberry' } | Select-Object -First 1
+          if ($other) { "OTHER_PERL_BIN=$other" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: MiKTeX installieren (nur Testumgebung)
+        run: ./tests/ci/install-miktex.ps1
+
+      - name: Tests ausfuehren
+        run: |
+          $prev = (Get-ChildItem work/baseline-dist/TLPerl-Setup-*.exe | Select-Object -First 1).FullName
+          $testArgs = @{ PreviousInstaller = $prev; RequireLatex = $true }
+          if ($env:OTHER_PERL_BIN) { $testArgs.OtherPerlDir = $env:OTHER_PERL_BIN }
+          ./scripts/test.ps1 @testArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Installer und Pruefsumme bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: tlperl-installer
+          path: |
+            dist/*.exe
+            dist/*.sha256
+          if-no-files-found: error
+
+      - name: Testbericht bereitstellen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: |
+            work/test-results/
+            work/tests/*.log
+          if-no-files-found: ignore
+
+  release:
+    # Nur bei Versions-Tags; legt einen ENTWURF an, der manuell veroeffentlicht wird.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tlperl-installer
+          path: dist
+      - name: Release-Entwurf anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --draft \
+            --title "TLPerl $GITHUB_REF_NAME" \
+            --notes "Siehe CHANGELOG.md. Pruefsumme: siehe .sha256-Datei. Unsignierter Installer: siehe docs/INSTALLATION.md (SmartScreen)."

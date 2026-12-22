@@ -1,0 +1,830 @@
+﻿<#
+.SYNOPSIS
+    Automatisierte Tests fuer Build-Skripte und Installer (Installation, Latexmk/
+    MiKTeX, Wiederholung, Upgrade, fremdes Perl, Deinstallation, PATH).
+
+.DESCRIPTION
+    ACHTUNG: Die Installationstests installieren und deinstallieren TLPerl
+    WIRKLICH fuer den aktuellen Benutzer und veraendern dabei voruebergehend den
+    Benutzer-PATH (HKCU\Environment\Path). Der urspruengliche Wert wird vorher in
+    work\tests\path-backup.txt gesichert und am Ende exakt (inkl. Registry-Typ)
+    wiederhergestellt - auch wenn Tests fehlschlagen.
+    Am besten in einer Test-VM, Windows-Sandbox oder auf einem CI-Runner ausfuehren.
+
+    Ist TLPerl fuer den Benutzer bereits installiert, bricht der Test ab, statt
+    die vorhandene Installation anzutasten.
+
+    Ergebnis: Konsolenausgabe und Markdown-Bericht in work\test-results\.
+    Exit-Code 0 = alle ausgefuehrten Tests bestanden.
+
+.PARAMETER Installer
+    Zu testender Installer. Standard: neuester dist\TLPerl-Setup-*.exe.
+
+.PARAMETER PreviousInstaller
+    Optional: aelterer Installer fuer einen echten Versions-Upgrade-Test
+    (z. B. mit aelterer Perl-Version gebaut, siehe docs/MAINTENANCE.md).
+
+.PARAMETER OtherPerlDir
+    Optional: bin-Ordner einer echten anderen Perl-Installation (z. B.
+    C:\Strawberry\perl\bin). Ohne Angabe wird eine andere Perl-Installation
+    simuliert (Kopie von TLPerl in einem fremden Ordner).
+
+.PARAMETER DefaultInstallDir
+    Ohne /DIR installieren, also in den Standardordner %LOCALAPPDATA%\TLPerl.
+    Ohne diesen Schalter wird in einen Testordner mit Leerzeichen und Umlauten
+    installiert.
+
+.PARAMETER RequireLatex
+    Fehlt MiKTeX/Latexmk, gelten die LaTeX-Tests als FEHLGESCHLAGEN statt
+    uebersprungen (fuer CI).
+
+.PARAMETER Suite
+    Teilmenge: Static, Fetch, Install (Installations-, LaTeX-, Upgrade-,
+    Deinstallationstests). Standard: alle.
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\test.ps1
+#>
+[CmdletBinding()]
+param(
+    [string]$Installer,
+    [string]$PreviousInstaller,
+    [string]$OtherPerlDir,
+    [switch]$DefaultInstallDir,
+    [switch]$SkipLatex,
+    [switch]$RequireLatex,
+    [string[]]$Suite = @('Static', 'Fetch', 'Install'),
+    [int]$LatexTimeoutSec = 1200
+)
+
+. "$PSScriptRoot\lib\common.ps1"
+
+# "-Suite Static,Fetch" kommt bei "powershell -File" als EIN String an.
+$Suite = @($Suite | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($s in $Suite) { if ($s -notin @('Static', 'Fetch', 'Install')) { throw "Unbekannte Suite '$s' (erlaubt: Static, Fetch, Install)" } }
+
+$root = Get-RepoRoot
+$project = Get-ProjectConfig
+$upstream = Get-UpstreamConfig
+$guid = ([string]$project.appId).Trim('{', '}')
+$uninstallKeyPath = "Software\Microsoft\Windows\CurrentVersion\Uninstall\{$guid}_is1"
+$stateKeyPath = 'Software\TLPerl\Installer'
+$testsDir = Join-Path $root 'work\tests'
+$resultsDir = Join-Path $root 'work\test-results'
+$stageDir = Join-Path $root 'work\stage'
+New-Item -ItemType Directory -Force -Path $testsDir, $resultsDir | Out-Null
+
+# ===========================================================================
+#  Testrahmen
+# ===========================================================================
+$script:Results = New-Object System.Collections.ArrayList
+
+function Add-Result([string]$Id, [string]$Name, [string]$Status, [string]$Expected, [string]$Actual) {
+    [void]$script:Results.Add([pscustomobject]@{ Id = $Id; Name = $Name; Status = $Status; Expected = $Expected; Actual = $Actual })
+    $color = @{ PASS = 'Green'; FAIL = 'Red'; SKIP = 'Yellow' }[$Status]
+    Write-Host ("[{0}] {1} {2}" -f $Status, $Id, $Name) -ForegroundColor $color
+    if ($Status -ne 'PASS' -and $Actual) { Write-Host "       $Actual" -ForegroundColor $color }
+}
+
+# Fuehrt einen Testfall aus. Der Skriptblock liefert eine kurze Beschreibung des
+# tatsaechlichen Ergebnisses oder wirft eine Ausnahme (= Test fehlgeschlagen).
+function Test-Case([string]$Id, [string]$Name, [string]$Expected, [scriptblock]$Body) {
+    try {
+        $actual = & $Body
+        Add-Result $Id $Name 'PASS' $Expected ([string]($actual -join ' '))
+        return $true
+    } catch {
+        Add-Result $Id $Name 'FAIL' $Expected $_.Exception.Message
+        return $false
+    }
+}
+
+function Skip-Case([string]$Id, [string]$Name, [string]$Reason) { Add-Result $Id $Name 'SKIP' '' $Reason }
+
+function Assert-True([bool]$Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
+
+# ===========================================================================
+#  Hilfsfunktionen: Registry, PATH, Installer
+# ===========================================================================
+if (-not ('TlpTestNative' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class TlpTestNative {
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam,
+        uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+}
+'@
+}
+
+function Send-EnvironmentChange {
+    $r = [UIntPtr]::Zero
+    [void][TlpTestNative]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$r)
+}
+
+# Schreibt HKCU\Environment\Path exakt (Wert + Typ). $Raw = $null loescht den Wert.
+function Set-UserPathRaw($Raw) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    try {
+        if ($null -eq $Raw) {
+            if ($key.GetValueNames() -contains 'Path') { $key.DeleteValue('Path') }
+        } else {
+            $kind = [Microsoft.Win32.RegistryValueKind]$Raw.Kind
+            $key.SetValue('Path', [string]$Raw.Value, $kind)
+        }
+    } finally { $key.Close() }
+    Send-EnvironmentChange
+}
+
+function Format-PathRaw($Raw) { if ($null -eq $Raw) { return '<nicht vorhanden>' } return "[$($Raw.Kind)] $($Raw.Value)" }
+
+function Test-PathRawEqual($A, $B) {
+    if ($null -eq $A -or $null -eq $B) { return ($null -eq $A -and $null -eq $B) }
+    return ($A.Value -ceq $B.Value -and $A.Kind -eq $B.Kind)
+}
+
+function Get-PathEntryCount([string]$PathValue, [string]$Dir) {
+    $want = $Dir.TrimEnd('\').ToLowerInvariant()
+    return @($PathValue -split ';' | Where-Object { $_.Trim() -and ([Environment]::ExpandEnvironmentVariables($_.Trim().Trim('"')).TrimEnd('\').ToLowerInvariant() -eq $want) }).Count
+}
+
+function Resolve-InPath([string]$Name, [string]$PathValue) {
+    foreach ($d in ($PathValue -split ';')) {
+        $d = $d.Trim().Trim('"')
+        if (-not $d) { continue }
+        $d = [Environment]::ExpandEnvironmentVariables($d)
+        $c = Join-Path $d $Name
+        if (Test-Path -LiteralPath $c -PathType Leaf) { return $c }
+    }
+    return $null
+}
+
+# Fuehrt ein Programm so aus, wie es ein NEU gestartetes Programm (z. B. VS Code
+# nach Neustart) tun wuerde: mit dem aktuellen PATH aus der Registry.
+function Invoke-WithFreshPath([string]$Name, [string[]]$Arguments, [string]$WorkingDirectory, [int]$TimeoutSec = 300, [hashtable]$ExtraEnv = @{}) {
+    $fresh = Get-FreshPath
+    $exe = Resolve-InPath $Name $fresh
+    if (-not $exe) { throw "$Name wurde im aktuellen PATH nicht gefunden." }
+    if (-not $WorkingDirectory) { $WorkingDirectory = $testsDir }
+    $envVars = @{ Path = $fresh }
+    foreach ($k in $ExtraEnv.Keys) { $envVars[$k] = $ExtraEnv[$k] }
+    $r = Invoke-Native -FilePath $exe -Arguments $Arguments -WorkingDirectory $WorkingDirectory -Environment $envVars -TimeoutSec $TimeoutSec
+    $r | Add-Member -NotePropertyName Exe -NotePropertyValue $exe
+    return $r
+}
+
+function Get-UninstallEntry {
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($uninstallKeyPath)
+    if (-not $k) { return $null }
+    try {
+        return [pscustomobject]@{
+            DisplayName     = $k.GetValue('DisplayName')
+            DisplayVersion  = $k.GetValue('DisplayVersion')
+            InstallLocation = $k.GetValue('InstallLocation')
+            UninstallString = $k.GetValue('UninstallString')
+        }
+    } finally { $k.Close() }
+}
+
+function Test-MachineUninstallEntry {
+    foreach ($view in @('Registry64', 'Registry32')) {
+        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', $view)
+        $k = $base.OpenSubKey($uninstallKeyPath)
+        if ($k) { $k.Close(); return $true }
+    }
+    return $false
+}
+
+function Get-StateValue([string]$Name) {
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($stateKeyPath)
+    if (-not $k) { return $null }
+    try { return $k.GetValue($Name) } finally { $k.Close() }
+}
+
+$script:LogCounter = 0
+function Invoke-Installer([string]$Path, [string]$Dir, [string]$Tag) {
+    $script:LogCounter++
+    $log = Join-Path $testsDir ("setup-{0:00}-{1}.log" -f $script:LogCounter, $Tag)
+    $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"")
+    if ($Dir) { $setupArgs += "/DIR=`"$Dir`"" }
+    $p = Start-Process -FilePath $Path -ArgumentList $setupArgs -Wait -PassThru
+    $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' }
+    return [pscustomobject]@{ ExitCode = $p.ExitCode; Log = $log; LogText = $text }
+}
+
+function Invoke-Uninstaller([string]$Tag) {
+    $entry = Get-UninstallEntry
+    if (-not $entry) { throw 'Kein Deinstallationseintrag vorhanden.' }
+    $exe = ([string]$entry.UninstallString).Trim('"')
+    $script:LogCounter++
+    $log = Join-Path $testsDir ("uninstall-{0:00}-{1}.log" -f $script:LogCounter, $Tag)
+    $p = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"") -Wait -PassThru
+    # Der Inno-Uninstaller startet eine Kopie von sich selbst und kehrt sofort
+    # zurueck. Daher warten, bis der Deinstallationseintrag verschwunden ist.
+    $deadline = (Get-Date).AddSeconds(180)
+    while ((Get-UninstallEntry) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Seconds 2
+    $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' }
+    return [pscustomobject]@{ ExitCode = $p.ExitCode; Log = $log; LogText = $text; Finished = -not (Get-UninstallEntry) }
+}
+
+# Vergleicht den installierten Ordner mit dem Staging-Verzeichnis (Dateiliste + SHA-256).
+function Compare-InstalledTree([string]$AppDir) {
+    if (-not (Test-Path -LiteralPath (Join-Path $stageDir 'TLPerl-Installer.json'))) { return 'Staging fehlt - Vergleich nicht moeglich' }
+    $diffs = @()
+    foreach ($sub in @('perl', 'licenses')) {
+        $a = Join-Path $stageDir $sub
+        $b = Join-Path $AppDir $sub
+        $listA = @{}; $listB = @{}
+        Get-ChildItem -LiteralPath $a -Recurse -File | ForEach-Object { $listA[$_.FullName.Substring($a.Length)] = $_ }
+        if (Test-Path -LiteralPath $b) { Get-ChildItem -LiteralPath $b -Recurse -File | ForEach-Object { $listB[$_.FullName.Substring($b.Length)] = $_ } }
+        foreach ($k in $listA.Keys) {
+            if (-not $listB.ContainsKey($k)) { $diffs += "fehlt: $sub$k"; continue }
+            if ($listA[$k].Length -ne $listB[$k].Length -or (Get-Sha256 $listA[$k].FullName) -ne (Get-Sha256 $listB[$k].FullName)) { $diffs += "abweichend: $sub$k" }
+        }
+        foreach ($k in $listB.Keys) { if (-not $listA.ContainsKey($k)) { $diffs += "ueberzaehlig: $sub$k" } }
+    }
+    if ($diffs.Count) { throw ("Installierter Ordner weicht vom Build ab ($($diffs.Count)): " + (($diffs | Select-Object -First 5) -join '; ')) }
+    return "identisch mit Build ($((Get-ChildItem -LiteralPath (Join-Path $AppDir 'perl') -Recurse -File).Count) Perl-Dateien)"
+}
+
+function Get-TreeFingerprint([string]$Dir) {
+    $lines = Get-ChildItem -LiteralPath $Dir -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring($Dir.Length))|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } finally { $sha.Dispose() }
+}
+
+# ===========================================================================
+#  Umgebung
+# ===========================================================================
+$os = Get-CimInstance Win32_OperatingSystem
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+$isElevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$envInfo = [ordered]@{
+    'Datum'                   = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz')
+    'Windows'                 = "$($os.Caption) $($os.Version) ($($os.OSArchitecture))"
+    'PowerShell'              = $PSVersionTable.PSVersion.ToString()
+    'Prozess mit Adminrechten' = $(if ($isElevated) { 'ja (Nachweis "ohne Adminrechte" hier nicht aussagekraeftig)' } else { 'nein' })
+    'ANSI-Codepage'           = [Text.Encoding]::Default.CodePage
+}
+
+# ===========================================================================
+#  Suite: Static
+# ===========================================================================
+if ($Suite -contains 'Static') {
+    Write-Step 'Statische Pruefungen'
+
+    Test-Case 'S1' 'Konfiguration gueltig' 'JSON lesbar, SHA-256/AppId/Version wohlgeformt' {
+        Assert-True ($upstream.texlive.sha256 -match '^[0-9a-f]{64}$') 'texlive.sha256 ungueltig'
+        Assert-True ($upstream.innoSetup.sha256 -match '^[0-9a-f]{64}$') 'innoSetup.sha256 ungueltig'
+        Assert-True ($upstream.texliveSigningKey.fingerprint -match '^[0-9A-F]{40}$') 'Fingerabdruck ungueltig'
+        Assert-True ($guid -match '^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$') 'appId ungueltig'
+        Assert-True ($project.version -match '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') 'version ungueltig'
+        Assert-True (@($upstream.texlive.urls | Where-Object { $_ -notmatch '^https://' }).Count -eq 0) 'Nicht-HTTPS-URL in texlive.urls'
+        "Perl $($upstream.texlive.expectedPerlVersion), TL $($upstream.texlive.release), Projekt $($project.version)"
+    } | Out-Null
+
+    Test-Case 'S2' 'PowerShell-Skripte syntaktisch korrekt' 'keine Parserfehler' {
+        $n = 0
+        foreach ($f in Get-ChildItem -LiteralPath (Join-Path $root 'scripts') -Recurse -Filter *.ps1) {
+            $tokens = $null; $errors = $null
+            [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -gt 0) { throw "$($f.Name): $($errors[0].Message)" }
+            $n++
+        }
+        "$n Skripte geprueft"
+    } | Out-Null
+
+    Test-Case 'S3' 'Kodierung: .ps1/.iss mit Nicht-ASCII-Zeichen haben UTF-8-BOM' 'BOM vorhanden' {
+        $bad = @()
+        $files = Get-ChildItem -LiteralPath $root -Recurse -File |
+            Where-Object { $_.Extension -in @('.ps1', '.iss') -and $_.FullName -notlike "$root\work\*" -and $_.FullName -notlike "$root\dist\*" }
+        foreach ($f in $files) {
+            $b = [IO.File]::ReadAllBytes($f.FullName)
+            $hasBom = $b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF
+            $nonAscii = @($b | Where-Object { $_ -gt 127 }).Count -gt 0
+            if ($nonAscii -and -not $hasBom) { $bad += $f.Name }
+        }
+        Assert-True ($bad.Count -eq 0) "ohne BOM: $($bad -join ', ')"
+        'ok'
+    } | Out-Null
+
+    Test-Case 'S4' 'Lizenzdateien und .gitignore' 'Lizenztexte vorhanden, work/ und dist/ ignoriert' {
+        foreach ($f in @('LICENSE', 'licenses\THIRD-PARTY-NOTICES.md', 'licenses\perl\Artistic', 'licenses\perl\Copying', 'licenses\perl\README-LICENSING.txt', 'licenses\mozilla-ca\MPL-2.0.txt', 'config\texlive-signing-key.asc')) {
+            Assert-True (Test-Path -LiteralPath (Join-Path $root $f)) "fehlt: $f"
+        }
+        $gi = Get-Content -LiteralPath (Join-Path $root '.gitignore') -Raw
+        Assert-True ($gi -match '(?m)^/work/' -and $gi -match '(?m)^/dist/') '.gitignore unvollstaendig'
+        'ok'
+    } | Out-Null
+}
+
+# ===========================================================================
+#  Suite: Fetch (Fehlerbehandlung bei beschaedigten/unvollstaendigen Archiven)
+# ===========================================================================
+if ($Suite -contains 'Fetch') {
+    Write-Step 'Fehlerbehandlung der TLPerl-Beschaffung'
+    $goodArchive = Join-Path $root "work\downloads\$($upstream.texlive.archiveFileName)"
+    $fdir = Join-Path $testsDir 'fetch'
+    if (-not (Test-Path -LiteralPath $goodArchive)) {
+        Skip-Case 'F*' 'Archiv-Fehlertests' "Upstream-Archiv nicht im Cache ($goodArchive). Zuerst build.ps1 ausfuehren."
+    } else {
+        New-CleanDirectory $fdir | Out-Null
+
+        # fetch-tlperl.ps1 in einem eigenen PowerShell-Prozess (gleiche Edition wie dieser)
+        function Invoke-Fetch([string[]]$ExtraArgs) {
+            $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'fetch-tlperl.ps1'),
+                        '-StageDir', (Join-Path $fdir 'stage'), '-WorkDir', (Join-Path $fdir 'work')) + $ExtraArgs
+            return Invoke-Native -FilePath (Get-Process -Id $PID).Path -Arguments $psArgs -TimeoutSec 600
+        }
+        function New-TestConfig([string]$Archive, [hashtable]$Override) {
+            $c = Get-UpstreamConfig
+            $c.texlive.sha256 = Get-Sha256 $Archive
+            $c.texlive.size = (Get-Item -LiteralPath $Archive).Length
+            if ($Override) { foreach ($k in $Override.Keys) { $c.texlive.$k = $Override[$k] } }
+            $p = Join-Path $fdir ("config-{0}.json" -f [guid]::NewGuid().ToString('N').Substring(0, 8))
+            [IO.File]::WriteAllText($p, ($c | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
+            return $p
+        }
+        function Edit-ZipCopy([string]$Target, [scriptblock]$Edit) {
+            Copy-Item -LiteralPath $goodArchive -Destination $Target -Force
+            $z = [IO.Compression.ZipFile]::Open($Target, 'Update')
+            try { & $Edit $z } finally { $z.Dispose() }
+        }
+
+        Test-Case 'F1' 'Beschaedigtes Archiv (1 Byte veraendert)' 'Abbruch wegen SHA-256' {
+            $bad = Join-Path $fdir 'beschaedigt.zip'
+            Copy-Item -LiteralPath $goodArchive -Destination $bad
+            $fs = [IO.File]::Open($bad, 'Open', 'ReadWrite')
+            try { $fs.Position = [long]($fs.Length / 2); $b = $fs.ReadByte(); $fs.Position--; $fs.WriteByte(($b + 1) % 256) } finally { $fs.Dispose() }
+            $r = Invoke-Fetch @('-ArchivePath', $bad)
+            Assert-True ($r.ExitCode -ne 0) 'fetch-tlperl.ps1 hat das beschaedigte Archiv akzeptiert!'
+            Assert-True ($r.Output -match 'SHA-256 des Archivs stimmt nicht') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode), Meldung 'SHA-256 des Archivs stimmt nicht'"
+        } | Out-Null
+
+        Test-Case 'F2' 'Abgeschnittenes Archiv (halber Download)' 'Abbruch wegen Groesse' {
+            $bad = Join-Path $fdir 'abgeschnitten.zip'
+            $bytes = [IO.File]::ReadAllBytes($goodArchive)
+            [IO.File]::WriteAllBytes($bad, $bytes[0..([int]($bytes.Length / 2))])
+            $r = Invoke-Fetch @('-ArchivePath', $bad)
+            Assert-True ($r.ExitCode -ne 0) 'abgeschnittenes Archiv akzeptiert!'
+            Assert-True ($r.Output -match 'falsche Groesse') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode), Meldung 'falsche Groesse'"
+        } | Out-Null
+
+        Test-Case 'F3' 'Unvollstaendiges Archiv mit passender Pruefsumme (perl542.dll fehlt)' 'Abbruch wegen Dateianzahl' {
+            $bad = Join-Path $fdir 'unvollstaendig.zip'
+            Edit-ZipCopy $bad { param($z) @($z.Entries | Where-Object { $_.FullName -like '*/tlpkg/tlperl/bin/perl5*.dll' }) | ForEach-Object { $_.Delete() } }
+            $r = Invoke-Fetch @('-ArchivePath', $bad, '-UpstreamConfig', (New-TestConfig $bad @{}))
+            Assert-True ($r.ExitCode -ne 0) 'unvollstaendiges Archiv akzeptiert!'
+            Assert-True ($r.Output -match 'Unerwartete Dateianzahl') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode), Meldung 'Unerwartete Dateianzahl'"
+        } | Out-Null
+
+        Test-Case 'F4' 'Unvollstaendiges Archiv ohne Dateianzahl in der Konfiguration' 'Abbruch (perl.exe nicht lauffaehig oder Pflichtdatei fehlt)' {
+            $bad = Join-Path $fdir 'unvollstaendig.zip'
+            $cfgPath = New-TestConfig $bad @{ expectedFileCount = 0 }
+            $r = Invoke-Fetch @('-ArchivePath', $bad, '-UpstreamConfig', $cfgPath)
+            Assert-True ($r.ExitCode -ne 0) 'unvollstaendiges Archiv akzeptiert!'
+            Assert-True ($r.Output -match 'perl\.exe laesst sich nicht ausfuehren|Pflichtdatei fehlt') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode)"
+        } | Out-Null
+
+        Test-Case 'F5' 'Archiv mit unsicherem Pfad (Zip-Slip ../)' 'Abbruch, keine Datei ausserhalb' {
+            $bad = Join-Path $fdir 'zipslip.zip'
+            $zr = [IO.Compression.ZipFile]::OpenRead($goodArchive)
+            try { $rootName = ($zr.Entries[0].FullName -split '/')[0] } finally { $zr.Dispose() }
+            Edit-ZipCopy $bad { param($z)
+                $e = $z.CreateEntry("$rootName/tlpkg/tlperl/../../../tlperl-zipslip.txt")
+                $w = New-Object IO.StreamWriter($e.Open()); $w.Write('boese'); $w.Dispose() }
+            $r = Invoke-Fetch @('-ArchivePath', $bad, '-UpstreamConfig', (New-TestConfig $bad @{}))
+            Assert-True ($r.ExitCode -ne 0) 'Zip-Slip-Archiv akzeptiert!'
+            Assert-True ($r.Output -match 'Unsicherer Pfad') "Unerwartete Fehlermeldung: $($r.Output)"
+            Assert-True (-not (Get-ChildItem -LiteralPath $fdir -Recurse -Filter 'tlperl-zipslip.txt')) 'Datei ausserhalb des Zielordners geschrieben!'
+            "Exit-Code $($r.ExitCode), Meldung 'Unsicherer Pfad'"
+        } | Out-Null
+
+        Test-Case 'F6' 'Falsche Perl-Version in der Konfiguration' 'Abbruch wegen Versionsabweichung' {
+            $cfgPath = New-TestConfig $goodArchive @{ expectedPerlVersion = '5.0.0' }
+            $r = Invoke-Fetch @('-ArchivePath', $goodArchive, '-UpstreamConfig', $cfgPath)
+            Assert-True ($r.ExitCode -ne 0) 'falsche Version akzeptiert!'
+            Assert-True ($r.Output -match 'entspricht nicht der Konfiguration') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode)"
+        } | Out-Null
+
+        Test-Case 'F7' 'Download-Fallback: erste Quelle liefert falsche Datei' 'zweite Quelle wird verwendet, erste verworfen' {
+            $bad = Join-Path $fdir 'beschaedigt.zip'
+            $cfgPath = New-TestConfig $goodArchive @{ urls = @(([Uri]$bad).AbsoluteUri, ([Uri]$goodArchive).AbsoluteUri) }
+            $r = Invoke-Fetch @('-UpstreamConfig', $cfgPath)
+            Assert-True ($r.ExitCode -eq 0) "Fallback fehlgeschlagen: $($r.Output)"
+            Assert-True ($r.Output -match 'falsche SHA-256') 'erste (falsche) Quelle wurde nicht als falsch erkannt'
+            'erste Quelle verworfen, zweite akzeptiert'
+        } | Out-Null
+
+        Remove-Item -LiteralPath $fdir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# ===========================================================================
+#  Suite: Install (Installation, LaTeX, Wiederholung, Upgrade, Deinstallation)
+# ===========================================================================
+if ($Suite -contains 'Install') {
+    if (-not $Installer) {
+        $Installer = Get-ChildItem -LiteralPath (Join-Path $root 'dist') -Filter 'TLPerl-Setup-*.exe' -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (-not $Installer -or -not (Test-Path -LiteralPath $Installer)) { throw 'Kein Installer gefunden. Zuerst scripts\build.ps1 ausfuehren oder -Installer angeben.' }
+    $Installer = (Resolve-Path -LiteralPath $Installer).Path
+    $expectedPerl = if ((Split-Path -Leaf $Installer) -match '-perl(\d+\.\d+\.\d+)-') { $Matches[1] } else { throw 'Perl-Version nicht aus dem Dateinamen ablesbar' }
+    $expectedInstallerVersion = if ((Split-Path -Leaf $Installer) -match '^TLPerl-Setup-(.+?)-perl') { $Matches[1] } else { '' }
+    $envInfo['Installer'] = Split-Path -Leaf $Installer
+    $envInfo['Installer-SHA-256'] = Get-Sha256 $Installer
+
+    if (Get-UninstallEntry) {
+        throw "TLPerl ist fuer diesen Benutzer bereits installiert ($((Get-UninstallEntry).InstallLocation)). Die Tests veraendern keine bestehende Installation - bitte zuerst deinstallieren oder in einer Test-VM ausfuehren."
+    }
+
+    # --- Sicherung des Benutzer-PATH -------------------------------------------
+    $originalPath = Get-UserPathRaw
+    $backupFile = Join-Path $testsDir 'path-backup.txt'
+    if ($originalPath) { [IO.File]::WriteAllText($backupFile, "$($originalPath.Kind)`r`n$($originalPath.Value)", (New-Object Text.UTF8Encoding $true)) }
+    else { [IO.File]::WriteAllText($backupFile, '<kein Path-Wert>', (New-Object Text.UTF8Encoding $true)) }
+    Write-Info "Benutzer-PATH gesichert: $backupFile"
+
+    $testRoot = Join-Path $testsDir 'Testordner mit Leerzeichen äöü ß'
+    New-CleanDirectory $testRoot | Out-Null
+    $appDir = if ($DefaultInstallDir) { Join-Path $env:LOCALAPPDATA $project.appName } else { Join-Path $testRoot 'TLPerl' }
+    $installDirArg = if ($DefaultInstallDir) { $null } else { $appDir }
+    $binDir = Join-Path $appDir 'perl\bin'
+    if ($DefaultInstallDir -and (Test-Path -LiteralPath $appDir)) { throw "Standardordner existiert bereits: $appDir" }
+    $envInfo['Installationsordner'] = $appDir
+
+    try {
+        # Ausgangszustand: bestehender PATH mit Sonderfaellen (unexpandierte
+        # Variable, abschliessender Backslash, nicht existierender Ordner).
+        $fakeEntries = '%USERPROFILE%\tlperl-test-gibt-es-nicht\;C:\TLPerl Test\Ordner mit Leerzeichen'
+        $baseValue = if ($originalPath -and $originalPath.Value) { "$($originalPath.Value);$fakeEntries" } else { $fakeEntries }
+        $baseline = [pscustomobject]@{ Value = $baseValue; Kind = 'ExpandString' }
+        Set-UserPathRaw $baseline
+        $perlBefore = Resolve-InPath 'perl.exe' (Get-FreshPath)
+        $envInfo['Perl vor der Installation im PATH'] = $(if ($perlBefore) { $perlBefore } else { 'keins' })
+
+        # ------------------------------------------------------------------
+        Write-Step 'Ungeeignete Zielordner werden abgelehnt'
+        if ([Text.Encoding]::Default.CodePage -eq 65001) {
+            Skip-Case 'I1' 'Zielordner ausserhalb der ANSI-Codepage' 'System-Codepage ist UTF-8; Einschraenkung gilt hier nicht'
+        } else {
+            Test-Case 'I1' 'Zielordner mit Zeichen ausserhalb der ANSI-Codepage (Griechisch/Chinesisch)' 'Installation verweigert, nichts installiert' {
+                $d = Join-Path $testRoot ("Omega " + [char]0x03A9 + [char]0x03B1 + " " + [char]0x4E2D + [char]0x6587 + '\TLPerl')
+                $r = Invoke-Installer $Installer $d 'nonansi'
+                Assert-True ($r.ExitCode -ne 0) 'Installation wurde nicht verweigert'
+                Assert-True (-not (Test-Path -LiteralPath (Join-Path $d 'perl'))) 'Dateien wurden trotzdem installiert'
+                Assert-True (-not (Get-UninstallEntry)) 'Deinstallationseintrag angelegt'
+                Assert-True (Test-PathRawEqual (Get-UserPathRaw) $baseline) 'PATH wurde veraendert'
+                "Exit-Code $($r.ExitCode), nichts installiert"
+            } | Out-Null
+        }
+        Test-Case 'I2' 'Zielordner existiert und enthaelt fremde Dateien' 'Installation verweigert, fremde Dateien unberuehrt' {
+            $d = Join-Path $testRoot 'Fremder Ordner'
+            New-Item -ItemType Directory -Force -Path (Join-Path $d 'perl') | Out-Null
+            Set-Content -LiteralPath (Join-Path $d 'perl\wichtig.txt') -Value 'nicht loeschen'
+            $r = Invoke-Installer $Installer $d 'foreign'
+            Assert-True ($r.ExitCode -ne 0) 'Installation wurde nicht verweigert'
+            Assert-True (Test-Path -LiteralPath (Join-Path $d 'perl\wichtig.txt')) 'fremde Datei geloescht!'
+            Assert-True (-not (Test-Path -LiteralPath (Join-Path $d 'perl\bin'))) 'Dateien wurden trotzdem installiert'
+            "Exit-Code $($r.ExitCode), fremde Datei erhalten"
+        } | Out-Null
+        Test-Case 'I3' 'Zielordner mit Semikolon (PATH-Trennzeichen)' 'Installation verweigert' {
+            $d = Join-Path $testRoot 'a;b\TLPerl'
+            $r = Invoke-Installer $Installer $d 'semicolon'
+            Assert-True ($r.ExitCode -ne 0) 'Installation wurde nicht verweigert'
+            Assert-True (-not (Test-Path -LiteralPath (Join-Path $d 'perl'))) 'Dateien wurden trotzdem installiert'
+            "Exit-Code $($r.ExitCode)"
+        } | Out-Null
+
+        # ------------------------------------------------------------------
+        Write-Step "Erstinstallation nach $appDir"
+        $installOk = Test-Case 'I4' 'Stille Installation ohne Administratorrechte' 'Exit-Code 0, nur HKCU-Eintraege' {
+            $r = Invoke-Installer $Installer $installDirArg 'install'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode), Log: $($r.Log)"
+            $e = Get-UninstallEntry
+            Assert-True ($null -ne $e) 'kein Deinstallationseintrag unter HKCU'
+            Assert-True (-not (Test-MachineUninstallEntry)) 'Eintrag unter HKLM - Installation war nicht benutzerbezogen'
+            Assert-True ($e.InstallLocation.TrimEnd('\') -eq $appDir) "InstallLocation $($e.InstallLocation)"
+            if ($expectedInstallerVersion) { Assert-True ($e.DisplayVersion -eq $expectedInstallerVersion) "DisplayVersion $($e.DisplayVersion)" }
+            Assert-True ($r.LogText -match 'Selbsttest perl.exe: Ergebnis=1') 'Selbsttest des Installers nicht bestanden'
+            $script:FirstInstallLog = $r.LogText
+            "Exit-Code 0; '$($e.DisplayName)' $($e.DisplayVersion); Prozess erhoeht: $isElevated"
+        }
+        if (-not $installOk) { throw 'Erstinstallation fehlgeschlagen - weitere Installationstests sind nicht sinnvoll.' }
+
+        Test-Case 'I5' 'Installierte Dateien entsprechen exakt dem Build' 'gleiche Dateiliste und SHA-256' { Compare-InstalledTree $appDir } | Out-Null
+
+        Test-Case 'I6' 'Benutzer-PATH: Eintrag angehaengt, bestehende Eintraege unveraendert' "PATH = bisheriger Wert + ';' + $binDir" {
+            $now = Get-UserPathRaw
+            $expected = "$($baseline.Value);$binDir"
+            Assert-True ($now.Value -ceq $expected) "PATH ist '$($now.Value)', erwartet '$expected'"
+            Assert-True ($now.Kind -eq 'ExpandString') "Registry-Typ $($now.Kind)"
+            Assert-True ((Get-StateValue 'PathEntry') -eq $binDir) 'eigener PATH-Eintrag nicht vermerkt'
+            'zeichengenau wie erwartet, Typ REG_EXPAND_SZ'
+        } | Out-Null
+
+        Test-Case 'I7' 'Erkennung vorhandener Perl-Installationen (Log)' 'Ergebnis der Suche protokolliert' {
+            if ($perlBefore) {
+                Assert-True ($script:FirstInstallLog -match 'Andere Perl-Installation') 'vorhandenes Perl nicht erkannt'
+                "vorhandenes Perl erkannt: $perlBefore"
+            } else {
+                Assert-True ($script:FirstInstallLog -match 'Keine andere Perl-Installation im PATH gefunden') 'Log-Eintrag fehlt'
+                'kein anderes Perl vorhanden und korrekt protokolliert'
+            }
+        } | Out-Null
+
+        Test-Case 'I8' 'perl -v in neuem Prozess (PATH aus Registry)' "perl.exe aus $binDir, Version $expectedPerl" {
+            $r = Invoke-WithFreshPath 'perl.exe' @('-v')
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $($r.Output)"
+            Assert-True ($r.Output -match [regex]::Escape("(v$expectedPerl)")) "Ausgabe: $($r.Output)"
+            if (-not $perlBefore) { Assert-True ($r.Exe -eq (Join-Path $binDir 'perl.exe')) "gefundenes perl.exe: $($r.Exe)" }
+            "$($r.Exe): v$expectedPerl"
+        } | Out-Null
+
+        Test-Case 'I9' 'Von Latexmk benoetigte Perl-Module ladbar' 'alle Module aus config\required-perl-modules.txt' {
+            $mods = @(Get-Content -LiteralPath (Join-Path $root 'config\required-perl-modules.txt') -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+            $code = 'my @m; for (@ARGV) { (my $f = "$_.pm") =~ s{::}{/}g; eval { require $f; 1 } or push @m, $_ } print @m ? "MISSING: @m" : "ALL-OK"'
+            $r = Invoke-Native -FilePath (Join-Path $binDir 'perl.exe') -Arguments (@('-e', $code) + $mods) -WorkingDirectory $testsDir
+            Assert-True ($r.StdOut.Trim() -eq 'ALL-OK') $r.Output
+            "$($mods.Count) Module ok"
+        } | Out-Null
+
+        # ------------------------------------------------------------------
+        Write-Step 'MiKTeX / Latexmk / LaTeX'
+        $latexmk = Resolve-InPath 'latexmk.exe' (Get-FreshPath)
+        if ($SkipLatex -or -not $latexmk) {
+            $why = if ($SkipLatex) { '-SkipLatex angegeben' } else { 'latexmk.exe (MiKTeX) nicht im PATH - MiKTeX nicht installiert' }
+            if ($RequireLatex -and -not $SkipLatex) { Add-Result 'L0' 'MiKTeX/Latexmk vorhanden (-RequireLatex)' 'FAIL' 'latexmk.exe im PATH' $why }
+            foreach ($id in 'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7') { Skip-Case $id 'LaTeX-Test' $why }
+        } else {
+            $mx = Invoke-WithFreshPath 'miktex.exe' @('--version')
+            $envInfo['MiKTeX'] = ($mx.Output -split "`r?`n" | Select-Object -First 1)
+            $docDir = Join-Path $testRoot 'Dokumente äöü mit Leerzeichen'
+            New-Item -ItemType Directory -Force -Path $docDir | Out-Null
+            Copy-Item -Path (Join-Path $root 'tests\latex\*') -Destination $docDir
+
+            Test-Case 'L1' 'latexmk -v: MiKTeX findet Perl ueber den Benutzer-PATH' 'Exit-Code 0, Latexmk-Version' {
+                $r = Invoke-WithFreshPath 'latexmk.exe' @('-v') $docDir
+                Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $($r.Output)"
+                Assert-True ($r.Output -match 'Latexmk, John Collins.*Version (\S+)') "Ausgabe: $($r.Output)"
+                $script:LatexmkVersion = $Matches[1]
+                $envInfo['Latexmk'] = $script:LatexmkVersion
+                "Latexmk $($script:LatexmkVersion)"
+            } | Out-Null
+
+            Test-Case 'L2' 'Latexmk verwendet tatsaechlich TLPerl' "Perl-Interpreter = $binDir\perl.exe" {
+                # Latexmk stellt die Konsole auf die ANSI-Codepage um; daher vergleicht
+                # Perl selbst $^X mit dem erwarteten Pfad (beide in derselben Kodierung).
+                $expectedExe = Join-Path $binDir 'perl.exe'
+                $code = 'print STDOUT q{TLPERL-SAME=}, (lc($^X) eq lc($ENV{TLPERL_EXPECTED}) ? 1 : 0), qq{\n}'
+                $r = Invoke-WithFreshPath 'latexmk.exe' @('-e', $code, '-v') $docDir 300 @{ TLPERL_EXPECTED = $expectedExe }
+                Assert-True ($r.Output -match 'TLPERL-SAME=([01])') "keine Ausgabe des Interpreters: $($r.Output)"
+                $same = $Matches[1] -eq '1'
+                if (-not $perlBefore) { Assert-True $same "Latexmk verwendet NICHT $expectedExe" }
+                "verwendet TLPerl ($expectedExe): $same"
+            } | Out-Null
+
+            function Invoke-Latexmk([string[]]$Arguments) {
+                return Invoke-WithFreshPath 'latexmk.exe' $Arguments $docDir $LatexTimeoutSec
+            }
+            function Get-LogText([string]$Path) { if (Test-Path -LiteralPath $Path) { return [IO.File]::ReadAllText($Path) } return '' }
+
+            Test-Case 'L3' 'LuaLaTeX: einfaches Dokument, separates Build-Verzeichnis' 'PDF in build\' {
+                $r = Invoke-Latexmk @('-lualatex', '-interaction=nonstopmode', '-halt-on-error', '-outdir=build', 'einfach-lualatex.tex')
+                Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $(($r.Output -split "`n" | Select-Object -Last 15) -join "`n")"
+                Assert-True (Test-Path -LiteralPath (Join-Path $docDir 'build\einfach-lualatex.pdf')) 'PDF fehlt'
+                Assert-True (-not (Test-Path -LiteralPath (Join-Path $docDir 'einfach-lualatex.pdf'))) 'PDF im Quellordner statt im Build-Ordner'
+                'PDF erzeugt'
+            } | Out-Null
+
+            Test-Case 'L4' 'LuaLaTeX: Inhaltsverzeichnis und Querverweise' 'PDF, keine undefinierten Referenzen' {
+                $r = Invoke-Latexmk @('-lualatex', '-interaction=nonstopmode', '-halt-on-error', '-outdir=build', 'querverweise.tex')
+                Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $(($r.Output -split "`n" | Select-Object -Last 15) -join "`n")"
+                $log = Get-LogText (Join-Path $docDir 'build\querverweise.log')
+                Assert-True (Test-Path -LiteralPath (Join-Path $docDir 'build\querverweise.pdf')) 'PDF fehlt'
+                Assert-True ($log -notmatch 'There were undefined references|Rerun to get') 'Referenzen nicht aufgeloest'
+                $toc = Get-LogText (Join-Path $docDir 'build\querverweise.toc')
+                Assert-True ($toc -match 'Ergebnisse') 'Inhaltsverzeichnis leer'
+                'PDF, Referenzen und Inhaltsverzeichnis aufgeloest'
+            } | Out-Null
+
+            Test-Case 'L5' 'LuaLaTeX: biblatex mit Biber' 'Biber automatisch aufgerufen, Zitate aufgeloest' {
+                $r = Invoke-Latexmk @('-lualatex', '-interaction=nonstopmode', '-halt-on-error', '-outdir=build', 'literatur-biber.tex')
+                Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $(($r.Output -split "`n" | Select-Object -Last 15) -join "`n")"
+                Assert-True (Test-Path -LiteralPath (Join-Path $docDir 'build\literatur-biber.bbl')) '.bbl fehlt (Biber nicht gelaufen)'
+                $log = Get-LogText (Join-Path $docDir 'build\literatur-biber.log')
+                Assert-True ($log -notmatch 'There were undefined citations|Please \(re\)run Biber') 'Zitate nicht aufgeloest'
+                $bbl = [IO.File]::ReadAllText((Join-Path $docDir 'build\literatur-biber.bbl'), [Text.Encoding]::UTF8)
+                Assert-True ($bbl -match 'Müller') 'Umlaute aus der .bib-Datei fehlen in der .bbl'
+                'Biber gelaufen, Zitate aufgeloest, Umlaute korrekt'
+            } | Out-Null
+
+            Test-Case 'L6' 'Standardrezept von LaTeX Workshop (pdfLaTeX)' 'PDF und SyncTeX in out\' {
+                $r = Invoke-Latexmk @('-synctex=1', '-interaction=nonstopmode', '-file-line-error', '-pdf', '-outdir=out', 'pdflatex-workshop.tex')
+                Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $(($r.Output -split "`n" | Select-Object -Last 15) -join "`n")"
+                Assert-True (Test-Path -LiteralPath (Join-Path $docDir 'out\pdflatex-workshop.pdf')) 'PDF fehlt'
+                Assert-True (Test-Path -LiteralPath (Join-Path $docDir 'out\pdflatex-workshop.synctex.gz')) 'SyncTeX-Datei fehlt'
+                'PDF + SyncTeX erzeugt'
+            } | Out-Null
+
+            Test-Case 'L7' 'Dateiname mit Umlaut und Leerzeichen' 'PDF erzeugt' {
+                Copy-Item -LiteralPath (Join-Path $docDir 'einfach-lualatex.tex') -Destination (Join-Path $docDir 'Übung mit Leerzeichen.tex')
+                $r = Invoke-Latexmk @('-lualatex', '-interaction=nonstopmode', '-halt-on-error', '-outdir=build', 'Übung mit Leerzeichen.tex')
+                Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $(($r.Output -split "`n" | Select-Object -Last 15) -join "`n")"
+                Assert-True (Test-Path -LiteralPath (Join-Path $docDir 'build\Übung mit Leerzeichen.pdf')) 'PDF fehlt'
+                'PDF erzeugt'
+            } | Out-Null
+        }
+
+        # ------------------------------------------------------------------
+        Write-Step 'Wiederholte Installation und Entfernen veralteter Dateien'
+        Test-Case 'U1' 'Wiederholte Installation derselben Version' 'Exit-Code 0, kein doppelter PATH-Eintrag, ein Deinstallationseintrag' {
+            # Veraltete Dateien simulieren (wie nach einem Perl-Versionswechsel)
+            Set-Content -LiteralPath (Join-Path $appDir 'perl\lib\TLPerlVeraltetesModul.pm') -Value '1;'
+            Set-Content -LiteralPath (Join-Path $binDir 'perl540.dll') -Value 'alt'
+            $r = Invoke-Installer $Installer $installDirArg 'reinstall'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
+            Assert-True ((Get-PathEntryCount (Get-UserPathRaw).Value $binDir) -eq 1) 'PATH-Eintrag doppelt oder fehlend'
+            Assert-True ((Get-UserPathRaw).Value -ceq "$($baseline.Value);$binDir") 'PATH veraendert'
+            Assert-True (-not (Test-Path -LiteralPath (Join-Path $binDir 'perl540.dll'))) 'veraltete DLL nicht entfernt'
+            Assert-True (-not (Test-Path -LiteralPath (Join-Path $appDir 'perl\lib\TLPerlVeraltetesModul.pm'))) 'veraltetes Modul nicht entfernt'
+            'ok; veraltete Dateien entfernt'
+        } | Out-Null
+        Test-Case 'U2' 'Nach Wiederholung: Dateien entsprechen exakt dem Build' 'identisch' { Compare-InstalledTree $appDir } | Out-Null
+
+        # ------------------------------------------------------------------
+        if ($PreviousInstaller) {
+            Write-Step "Upgrade von $(Split-Path -Leaf $PreviousInstaller)"
+            $prevPerl = if ((Split-Path -Leaf $PreviousInstaller) -match '-perl(\d+\.\d+\.\d+)-') { $Matches[1] } else { '?' }
+            Test-Case 'U3' "Upgrade: aeltere Version (Perl $prevPerl) installieren, dann aktuelle" 'aktuelle Version aktiv, keine Altdateien, ein Eintrag' {
+                $u = Invoke-Uninstaller 'before-upgrade'
+                Assert-True $u.Finished 'Deinstallation vor dem Upgrade-Test nicht abgeschlossen'
+                $r = Invoke-Installer (Resolve-Path -LiteralPath $PreviousInstaller).Path $installDirArg 'old'
+                Assert-True ($r.ExitCode -eq 0) "alte Version: Exit-Code $($r.ExitCode)"
+                $v = Invoke-WithFreshPath 'perl.exe' @('-e', 'printf q{%vd}, $^V')
+                Assert-True ($v.StdOut.Trim() -eq $prevPerl -or $perlBefore) "alte Version meldet $($v.StdOut)"
+                $oldEntry = Get-UninstallEntry
+                $r = Invoke-Installer $Installer $installDirArg 'upgrade'
+                Assert-True ($r.ExitCode -eq 0) "Upgrade: Exit-Code $($r.ExitCode)"
+                $e = Get-UninstallEntry
+                Assert-True ($e.DisplayVersion -eq $expectedInstallerVersion) "DisplayVersion $($e.DisplayVersion)"
+                Assert-True ($e.InstallLocation -eq $oldEntry.InstallLocation) 'Installationsordner hat gewechselt'
+                Assert-True ((Get-PathEntryCount (Get-UserPathRaw).Value $binDir) -eq 1) 'PATH-Eintrag doppelt'
+                Compare-InstalledTree $appDir | Out-Null
+                $v = Invoke-Native -FilePath (Join-Path $binDir 'perl.exe') -Arguments @('-e', 'printf q{%vd}, $^V')
+                Assert-True ($v.StdOut.Trim() -eq $expectedPerl) "nach Upgrade: $($v.StdOut)"
+                "Upgrade $($oldEntry.DisplayVersion) -> $($e.DisplayVersion), Perl $prevPerl -> $expectedPerl, keine Altdateien"
+            } | Out-Null
+        } else {
+            Skip-Case 'U3' 'Upgrade von aelterer Installer-Version' 'Kein -PreviousInstaller angegeben (Upgrade-Mechanik ist durch U1/U2 abgedeckt)'
+        }
+
+        # ------------------------------------------------------------------
+        Write-Step 'Andere Perl-Installation vorhanden (z. B. Strawberry Perl)'
+        if ($OtherPerlDir) {
+            $otherBin = (Resolve-Path -LiteralPath $OtherPerlDir).Path
+            $otherKind = "echte Installation $otherBin"
+        } else {
+            $otherRoot = Join-Path $testRoot 'Anderes Perl (Strawberry-Simulation)'
+            robocopy (Join-Path $stageDir 'perl') (Join-Path $otherRoot 'perl') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+            $otherBin = Join-Path $otherRoot 'perl\bin'
+            $otherKind = "simuliert $otherBin"
+        }
+        $otherTreeDir = Split-Path -Parent $otherBin
+        $otherFingerprint = Get-TreeFingerprint $otherTreeDir
+        # Anderes Perl VOR allen Eintraegen in den Benutzer-PATH (wie es z. B. ein
+        # anderes Installationsprogramm tun koennte).
+        $cur = Get-UserPathRaw
+        $withOther = [pscustomobject]@{ Value = "$otherBin;$($cur.Value)"; Kind = $cur.Kind }
+        Set-UserPathRaw $withOther
+
+        Test-Case 'P1' "Installation bei vorhandenem anderen Perl ($otherKind)" 'erkannt und gemeldet, anderes Perl unveraendert und weiterhin vorrangig' {
+            $r = Invoke-Installer $Installer $installDirArg 'otherperl'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
+            Assert-True ($r.LogText -match 'Andere Perl-Installation' -and $r.LogText.ToLowerInvariant().Contains($otherBin.ToLowerInvariant())) 'anderes Perl nicht im Log gemeldet'
+            Assert-True ((Get-UserPathRaw).Value -ceq $withOther.Value) 'PATH wurde veraendert'
+            Assert-True ((Get-TreeFingerprint $otherTreeDir) -eq $otherFingerprint) 'Dateien des anderen Perl wurden veraendert'
+            $found = Resolve-InPath 'perl.exe' (Get-FreshPath)
+            Assert-True ($found -ieq (Join-Path $otherBin 'perl.exe')) "vorrangiges perl.exe: $found"
+            'erkannt, nicht veraendert, bleibt vorrangig (dokumentiertes Verhalten)'
+        } | Out-Null
+
+        # ------------------------------------------------------------------
+        Write-Step 'Deinstallation'
+        Set-Content -LiteralPath (Join-Path $appDir 'Eigene Notiz.txt') -Value 'Datei des Benutzers'
+        $expectedAfterUninstall = [pscustomobject]@{ Value = $withOther.Value.Substring(0, $withOther.Value.Length - (";$binDir").Length); Kind = $withOther.Kind }
+
+        Test-Case 'D1' 'Stille Deinstallation' 'Deinstallationseintrag und Statusschluessel entfernt' {
+            $u = Invoke-Uninstaller 'final'
+            Assert-True $u.Finished 'Deinstallationseintrag noch vorhanden'
+            Assert-True ($null -eq (Get-StateValue 'PathEntry')) 'Statusschluessel nicht entfernt'
+            Assert-True (-not (Test-Path -LiteralPath 'HKCU:\Software\TLPerl')) 'HKCU\Software\TLPerl nicht entfernt'
+            'ok'
+        } | Out-Null
+        Test-Case 'D2' 'Nur eigene Dateien entfernt' 'perl\, licenses\, README entfernt; Benutzerdatei bleibt' {
+            Assert-True (-not (Test-Path -LiteralPath (Join-Path $appDir 'perl'))) 'perl\ noch vorhanden'
+            Assert-True (-not (Test-Path -LiteralPath (Join-Path $appDir 'licenses'))) 'licenses\ noch vorhanden'
+            Assert-True (-not (Test-Path -LiteralPath (Join-Path $appDir 'README.txt'))) 'README.txt noch vorhanden'
+            Assert-True (Test-Path -LiteralPath (Join-Path $appDir 'Eigene Notiz.txt')) 'Datei des Benutzers wurde geloescht!'
+            $rest = @(Get-ChildItem -LiteralPath $appDir -Force | ForEach-Object Name)
+            Assert-True ($rest.Count -eq 1) "Uebrig: $($rest -join ', ')"
+            'nur die Benutzerdatei ist uebrig'
+        } | Out-Null
+        Test-Case 'D3' 'PATH nach Deinstallation' 'nur der eigene Eintrag entfernt, Rest zeichengenau erhalten' {
+            $now = Get-UserPathRaw
+            Assert-True (Test-PathRawEqual $now $expectedAfterUninstall) "PATH ist $(Format-PathRaw $now), erwartet $(Format-PathRaw $expectedAfterUninstall)"
+            'zeichengenau wie vor der Installation (inkl. Typ und %VARIABLEN%)'
+        } | Out-Null
+        Test-Case 'D4' 'Anderes Perl nach Deinstallation unveraendert' 'Dateien und PATH-Eintrag unveraendert' {
+            Assert-True ((Get-TreeFingerprint $otherTreeDir) -eq $otherFingerprint) 'Dateien veraendert'
+            Assert-True ((Get-PathEntryCount (Get-UserPathRaw).Value $otherBin) -eq 1) 'PATH-Eintrag des anderen Perl fehlt'
+            'ok'
+        } | Out-Null
+        Remove-Item -LiteralPath (Join-Path $appDir 'Eigene Notiz.txt') -Force -ErrorAction SilentlyContinue
+        if ((Test-Path -LiteralPath $appDir) -and -not (Get-ChildItem -LiteralPath $appDir -Force)) { Remove-Item -LiteralPath $appDir -Force }
+
+        # ------------------------------------------------------------------
+        Write-Step 'Sonderfaelle des Benutzer-PATH'
+        Test-Case 'D5' 'PATH-Eintrag war schon vorher (manuell) vorhanden' 'bleibt nach Deinstallation erhalten, nicht doppelt' {
+            $manual = [pscustomobject]@{ Value = "$($baseline.Value);$binDir\"; Kind = 'ExpandString' }
+            Set-UserPathRaw $manual
+            $r = Invoke-Installer $Installer $installDirArg 'manual-entry'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
+            Assert-True ((Get-UserPathRaw).Value -ceq $manual.Value) 'PATH veraendert (Eintrag doppelt?)'
+            $u = Invoke-Uninstaller 'manual-entry'
+            Assert-True $u.Finished 'Deinstallation nicht abgeschlossen'
+            Assert-True (Test-PathRawEqual (Get-UserPathRaw) $manual) 'manueller Eintrag wurde entfernt'
+            'manueller Eintrag unangetastet'
+        } | Out-Null
+        Test-Case 'D6' 'PATH-Wert endet auf Semikolon' 'nach Deinstallation zeichengenau wiederhergestellt' {
+            $semi = [pscustomobject]@{ Value = "$($baseline.Value);"; Kind = 'ExpandString' }
+            Set-UserPathRaw $semi
+            $r = Invoke-Installer $Installer $installDirArg 'semicolon-end'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
+            Assert-True ((Get-PathEntryCount (Get-UserPathRaw).Value $binDir) -eq 1) 'Eintrag fehlt'
+            $u = Invoke-Uninstaller 'semicolon-end'
+            Assert-True $u.Finished 'Deinstallation nicht abgeschlossen'
+            Assert-True (Test-PathRawEqual (Get-UserPathRaw) $semi) "PATH ist $(Format-PathRaw (Get-UserPathRaw))"
+            'ok'
+        } | Out-Null
+        Test-Case 'D7' 'Benutzer hat (noch) keinen PATH-Wert' 'Wert wird angelegt und bei Deinstallation wieder entfernt' {
+            Set-UserPathRaw $null
+            $r = Invoke-Installer $Installer $installDirArg 'no-path'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
+            $now = Get-UserPathRaw
+            Assert-True ($now -and $now.Value -ceq $binDir) "PATH ist $(Format-PathRaw $now)"
+            $u = Invoke-Uninstaller 'no-path'
+            Assert-True $u.Finished 'Deinstallation nicht abgeschlossen'
+            Assert-True ($null -eq (Get-UserPathRaw)) "PATH ist $(Format-PathRaw (Get-UserPathRaw))"
+            'angelegt und wieder entfernt'
+        } | Out-Null
+    } finally {
+        # Ausgangszustand exakt wiederherstellen - egal was passiert ist.
+        if (Get-UninstallEntry) {
+            Write-Warning 'Testinstallation noch vorhanden - wird deinstalliert.'
+            try { Invoke-Uninstaller 'cleanup' | Out-Null } catch { Write-Warning $_ }
+        }
+        Set-UserPathRaw $originalPath
+        $restored = Get-UserPathRaw
+        if (Test-PathRawEqual $restored $originalPath) {
+            Write-Ok 'Urspruenglicher Benutzer-PATH exakt wiederhergestellt.'
+            Add-Result 'Z1' 'Urspruenglicher Benutzer-PATH nach den Tests wiederhergestellt' 'PASS' 'identisch mit Sicherung' 'identisch'
+        } else {
+            Add-Result 'Z1' 'Urspruenglicher Benutzer-PATH nach den Tests wiederhergestellt' 'FAIL' 'identisch mit Sicherung' "Sicherung: $backupFile"
+        }
+    }
+}
+
+# ===========================================================================
+#  Bericht
+# ===========================================================================
+$pass = @($script:Results | Where-Object Status -eq 'PASS').Count
+$fail = @($script:Results | Where-Object Status -eq 'FAIL').Count
+$skip = @($script:Results | Where-Object Status -eq 'SKIP').Count
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$report = Join-Path $resultsDir "test-report-$stamp.md"
+$sb = New-Object Text.StringBuilder
+[void]$sb.AppendLine("# Testbericht $stamp").AppendLine()
+[void]$sb.AppendLine('## Testumgebung').AppendLine()
+foreach ($k in $envInfo.Keys) { [void]$sb.AppendLine("- **${k}:** $($envInfo[$k])") }
+[void]$sb.AppendLine().AppendLine("## Ergebnis: $pass bestanden, $fail fehlgeschlagen, $skip uebersprungen").AppendLine()
+[void]$sb.AppendLine('| ID | Test | Status | Erwartet | Tatsaechlich |').AppendLine('|---|---|---|---|---|')
+foreach ($r in $script:Results) {
+    $clean = { param($s) ([string]$s -replace '\|', '/' -replace "`r?`n", ' ').Trim() }
+    [void]$sb.AppendLine("| $($r.Id) | $(& $clean $r.Name) | $($r.Status) | $(& $clean $r.Expected) | $(& $clean $r.Actual) |")
+}
+[IO.File]::WriteAllText($report, $sb.ToString(), (New-Object Text.UTF8Encoding $true))
+
+Write-Step "Ergebnis: $pass bestanden, $fail fehlgeschlagen, $skip uebersprungen"
+Write-Info "Bericht: $report"
+if ($fail -gt 0) { exit 1 }
+exit 0

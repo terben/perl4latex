@@ -1,0 +1,108 @@
+# Testbericht
+
+**Stand:** 22.12.2026 · Installer `TLPerl-Setup-1.0.0-perl5.42.0-tl2026-x64.exe`
+(SHA-256 `d0e724ed9f0c0c7b7e9c5331864c8fa35fb337b8dcb8a844a7490a37280854b4`)
+
+> **Freigabestatus: NOCH NICHT produktionsreif freigegeben.** Alle automatisierten
+> Tests sind bestanden. Es fehlen aber noch die manuellen Prüfungen der
+> grafischen Oberfläche und der Integration mit VS Code/LaTeX Workshop, ein Test
+> in einer *sauberen* Umgebung (frisch installiertes Windows mit frisch
+> installiertem MiKTeX) sowie ein Lauf der CI (siehe Abschnitt 3).
+
+## 1. Testumgebung (tatsächlich ausgeführt)
+
+| | |
+|---|---|
+| System | Windows 10 Pro 22H2 (10.0.19045), x64, Systemcodepage 1252 |
+| Benutzerrechte | Standardbenutzer-Token (mittlere Integritätsstufe), **ohne** Adminrechte |
+| PowerShell | Windows PowerShell 5.1.19041 |
+| MiKTeX | 26.5, benutzerbezogen installiert, automatische Paketinstallation an |
+| Latexmk | 4.88 (aus MiKTeX) |
+| Perl vorher | keins im PATH (MiKTeX: „could not find the script engine 'perl'“) |
+| Inno Setup | 7.1.1 |
+| Besonderheit | Entwicklungsrechner, **keine** frische Umgebung; VS Code + LaTeX Workshop installiert |
+
+## 2. Automatisierte Tests (`scripts\test.ps1`) – ausgeführt
+
+Lauf A: Installation in `…\Testordner mit Leerzeichen äöü ß\TLPerl`, mit
+Upgrade von 0.9.0 (Perl 5.40.1, TL 2025) → **39 bestanden, 0 fehlgeschlagen**.
+Lauf B: Installation in den Standardordner `%LOCALAPPDATA%\TLPerl` →
+**27 bestanden, 0 fehlgeschlagen, 1 übersprungen** (U3: kein älterer Installer übergeben, in Lauf A abgedeckt).
+
+| ID | Testfall | Erwartet | Ergebnis |
+|---|---|---|---|
+| S1–S4 | Konfiguration, Skript-Syntax, Kodierung (BOM), Lizenzdateien, `.gitignore` | gültig | bestanden |
+| F1 | Archiv mit 1 verändertem Byte | Abbruch „SHA-256 stimmt nicht“ | bestanden |
+| F2 | abgeschnittenes Archiv | Abbruch „falsche Größe“ | bestanden |
+| F3 | Archiv ohne `perl542.dll`, aber passende Prüfsumme | Abbruch „Unerwartete Dateianzahl“ | bestanden |
+| F4 | wie F3, ohne Dateianzahl-Prüfung | Abbruch (perl.exe startet nicht) | bestanden |
+| F5 | Archiv mit `../`-Pfad (Zip-Slip) | Abbruch, keine Datei außerhalb geschrieben | bestanden |
+| F6 | falsche erwartete Perl-Version | Abbruch | bestanden |
+| F7 | erste Download-Quelle liefert falsche Datei | verworfen, zweite Quelle genutzt | bestanden |
+| I1 | Zielordner mit `Ω α 中文` | Installation verweigert, nichts installiert | bestanden |
+| I2 | Zielordner mit fremden Dateien | verweigert, fremde Datei unberührt | bestanden |
+| I3 | Zielordner mit `;` | verweigert | bestanden |
+| I4 | stille Installation ohne Adminrechte | Exit 0, Eintrag nur unter HKCU, Selbsttest ok | bestanden |
+| I5 | installierte Dateien = Build | identische Dateiliste + SHA-256 | bestanden |
+| I6 | Benutzer-PATH | alter Wert zeichengenau + `;…\perl\bin`, Typ REG_EXPAND_SZ, `%USERPROFILE%` unexpandiert | bestanden |
+| I7 | Erkennung anderer Perl-Installationen | im Log protokolliert | bestanden |
+| I8 | `perl -v` in neuem Prozess | v5.42.0 aus TLPerl | bestanden |
+| I9 | Latexmk-Module | alle 20 ladbar | bestanden |
+| L1 | `latexmk -v` (MiKTeX findet Perl über Benutzer-PATH) | Exit 0 | bestanden |
+| L2 | Latexmk nutzt wirklich TLPerl (`$^X`) | TLPerl-Pfad | bestanden |
+| L3 | LuaLaTeX, einfaches Dokument, `-outdir=build` | PDF nur in `build\` | bestanden |
+| L4 | Inhaltsverzeichnis + Querverweise | keine undefinierten Referenzen | bestanden |
+| L5 | biblatex + Biber (Umlaute in .bib) | .bbl, Zitate aufgelöst | bestanden |
+| L6 | Standardrezept von LaTeX Workshop (`-synctex=1 … -pdf -outdir=out`) | PDF + SyncTeX | bestanden |
+| L7 | Dateiname `Übung mit Leerzeichen.tex` in Ordner mit Umlauten | PDF | bestanden |
+| U1/U2 | erneute Installation (mit simulierten Altdateien) | keine Duplikate im PATH, Altdateien entfernt, Dateien = Build | bestanden |
+| U3 | Upgrade 0.9.0 (Perl 5.40.1) → 1.0.0 (Perl 5.42.0) | ein Eintrag, gleicher Ordner, keine `perl540.dll` usw. | bestanden |
+| P1 | anderes Perl (simuliert) vorrangig im PATH | erkannt, nicht verändert, bleibt vorrangig | bestanden |
+| D1–D4 | Deinstallation | Einträge weg, nur eigene Dateien gelöscht (Benutzerdatei bleibt), PATH zeichengenau wie vorher, anderes Perl unverändert | bestanden |
+| D5 | PATH-Eintrag war vorher manuell da | bleibt erhalten | bestanden |
+| D6 | PATH endet auf `;` | exakt wiederhergestellt | bestanden |
+| D7 | kein Benutzer-PATH vorhanden | angelegt und wieder entfernt | bestanden |
+| Z1 | Ursprünglicher PATH nach den Tests | identisch | bestanden |
+
+Zusätzlich manuell ausgeführt und bestanden:
+* `update-upstream.ps1` reproduziert alle Werte in `config\upstream.json`
+  unabhängig (inkl. GPG-Prüfung, dateiweiser Vergleich von 2002 Dateien).
+* `update-upstream.ps1 -CheckOnly` (meldet korrekt „keine neue Version“).
+* Direkte Signaturprüfung für `tlnet-final/2025` gültig; eine manipulierte
+  `.sha512` wird von `gpgv` mit BADSIG abgelehnt.
+* `install-build-tools.ps1`: Inno Setup ohne Adminrechte installiert, Hash und
+  Authenticode geprüft.
+* Nach allen Testläufen: Benutzer-PATH zeichengenau identisch mit der Sicherung
+  vor Testbeginn; keine Registry- oder Dateireste.
+
+Während der Entwicklung gefundene und behobene Fehler (Auszug): fehlendes
+`amsmath` im Testdokument; Codepage-Fehler beim Auslesen von `$^X` im Test;
+`README.TEXLIVE` fehlt in TL 2025 (jetzt optional); Skalar statt Array bei einer
+einzelnen URL in `update-upstream.ps1`; verworfene Download-Quellen wurden
+nicht gemeldet.
+
+## 3. Noch NICHT ausgeführt – vor der Freigabe manuell erledigen
+
+| Test | Warum offen | Wie |
+|---|---|---|
+| Grafische Oberfläche (Doppelklick, Sprache DE/EN, Ordnerseite, Hinweistext zu anderem Perl, Erfolgsmeldung, Fehlermeldungen bei ungeeignetem Ordner) | Alle automatischen Tests laufen still (`/VERYSILENT`) | `MAINTENANCE.md`, Abschnitt 9 |
+| VS Code + LaTeX Workshop: Speichern → PDF | GUI nicht automatisierbar; nur das LaTeX-Workshop-Kommando wurde nachgestellt (L6) | dito |
+| Saubere Umgebung (Windows-Sandbox/VM ohne Perl, MiKTeX frisch installiert) | Entwicklungsrechner ist nicht „sauber“ | dito |
+| Deinstallation über „Einstellungen → Apps“ (GUI) | still über `unins000.exe` getestet | dito |
+| GitHub-Actions-Workflow | Repository noch nicht auf GitHub; Workflow nicht ausgeführt | Repository anlegen, pushen, Lauf prüfen |
+| Echtes Strawberry Perl | nur simuliert (lokal); in CI vorgesehen (`-OtherPerlDir`) | CI oder `test.ps1 -OtherPerlDir C:\Strawberry\perl\bin` |
+| Windows 11, ARM64 | nicht verfügbar | Sandbox/VM |
+| Systemweit installiertes MiKTeX (`C:\Program Files\MiKTeX`) | nicht verfügbar | VM |
+| Signierter Installer | kein Zertifikat | `MAINTENANCE.md`, Abschnitt 14 |
+
+## 4. Bekannte Einschränkungen
+
+* TLPerl funktioniert nur in Pfaden, die in der Windows-ANSI-Codepage darstellbar
+  sind; der Installer verhindert ungeeignete Pfade (Benutzer muss z. B.
+  `C:\TLPerl` wählen).
+* Ein vorhandenes anderes Perl im PATH behält Vorrang (gewollt).
+* Der Ordner `perl\bin` (inkl. `vcruntime140*.dll`) liegt im Benutzer-PATH
+  (wie bei Strawberry Perl üblich).
+* Die Installer-`.exe` ist nicht bitgenau reproduzierbar (Zeitstempel).
+* TLPerl ist upstream „not intended for general use“; TeX Live garantiert die
+  Eignung für Latexmk nicht.

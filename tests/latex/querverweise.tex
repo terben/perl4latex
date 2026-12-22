@@ -1,0 +1,21 @@
+% Test 2: Inhaltsverzeichnis und Querverweise (erfordert mehrere Laeufe).
+\documentclass[ngerman]{article}
+\usepackage{fontspec}
+\usepackage{babel}
+\usepackage{amsmath} % fuer \eqref
+\begin{document}
+\tableofcontents
+
+\section{Einleitung}\label{sec:einleitung}
+Siehe Abschnitt~\ref{sec:ergebnisse} auf Seite~\pageref{sec:ergebnisse}
+sowie Gleichung~\eqref{eq:energie}.
+
+\section{Messung}
+\begin{equation}
+  E = m c^2 \label{eq:energie}
+\end{equation}
+
+\newpage
+\section{Ergebnisse}\label{sec:ergebnisse}
+Zurück zur Einleitung: Abschnitt~\ref{sec:einleitung}.
+\end{document}

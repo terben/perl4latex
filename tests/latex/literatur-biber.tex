@@ -1,0 +1,12 @@
+% Test 3: biblatex mit Biber (Latexmk muss Biber automatisch aufrufen).
+\documentclass[ngerman]{article}
+\usepackage{fontspec}
+\usepackage{babel}
+\usepackage{csquotes}
+\usepackage[backend=biber,style=authoryear]{biblatex}
+\addbibresource{literatur.bib}
+\begin{document}
+Das Standardwerk zu \TeX{} ist \textcite{knuth1984}; zu \LaTeX{} siehe
+\textcite{lamport1994}. Umlaute in Literaturdaten: \textcite{mueller2020}.
+\printbibliography
+\end{document}

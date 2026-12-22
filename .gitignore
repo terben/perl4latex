@@ -1,0 +1,26 @@
+# Alles, was Skripte erzeugen oder herunterladen, gehört NICHT ins Repository.
+
+# Downloads, Staging (extrahiertes TLPerl), temporäre Testdaten
+/work/
+
+# Fertige Installer und Prüfsummen
+/dist/
+
+# Sicherheitshalber auch verstreute Archive/Installer
+*.zip
+*.tar.xz
+*.exe
+*.msi
+*.part
+
+# Signaturzertifikate niemals einchecken
+*.pfx
+*.p12
+*.cer
+*.key
+
+# Editor/OS
+.vscode/
+*.swp
+Thumbs.db
+desktop.ini
