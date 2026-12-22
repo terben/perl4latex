@@ -1,0 +1,308 @@
+# Projekt: TLPerl Installer for Windows
+
+## Hintergrund
+
+Ich schreibe ein deutschsprachiges LaTeX-Lehrbuch für angehende Naturwissenschaftler. Als Entwicklungsumgebung empfehle ich Visual Studio Code mit LaTeX Workshop, MiKTeX und Latexmk.
+
+Latexmk benötigt einen Perl-Interpreter. MiKTeX liefert unter Windows keinen solchen Interpreter mit. Die Installation einer vollständigen Strawberry-Perl-Entwicklungsumgebung ist für diesen Anwendungsfall unverhältnismäßig.
+
+TeX Live enthält mit TLPerl bereits eine kompakte Perl-Laufzeitumgebung, die grundsätzlich für Latexmk geeignet sein sollte.
+
+Ich möchte daher einen eigenständigen Windows-Installer für TLPerl entwickeln und den Lesern meines Buches zur Verfügung stellen.
+
+## Übergeordnetes Ziel
+
+Entwickle ein vollständiges, robustes, gut dokumentiertes und langfristig wartbares Softwareprojekt, mit dem sich Windows-Installer für TLPerl erstellen lassen.
+
+Priorisiere folgende Eigenschaften:
+
+1. Einfache Installation für technisch unerfahrene Anwender.
+2. Langfristige Wartbarkeit für mich als Projektbetreiber.
+3. Möglichst wenige Abhängigkeiten.
+4. Sicherheit und Zuverlässigkeit.
+5. Reproduzierbare und automatisierbare Erstellung neuer Installer.
+6. Verständlicher, überschaubarer Quellcode.
+
+Vermeide unnötiges Overengineering.
+
+## 1. Vorbereitende Recherche
+
+Überprüfe anhand aktueller offizieller Quellen:
+
+- Wie TLPerl aktuell innerhalb von TeX Live bereitgestellt wird.
+- Ob TLPerl vollständig aus dem TeX-Live-Netzwerkinstaller extrahiert werden kann.
+- Welche Dateien und Verzeichnisse für eine eigenständige, portable Laufzeitumgebung benötigt werden.
+- Ob TLPerl außerhalb einer TeX-Live-Installation mit MiKTeX und Latexmk funktioniert.
+- Welche Windows-Versionen und Prozessorarchitekturen unterstützt werden.
+- Welche Lizenzbedingungen bei der Weiterverteilung einzuhalten sind.
+
+Verwende möglichst offizielle Quellen von TeX Live, TUG, CTAN, Perl und MiKTeX.
+
+Dokumentiere deine Erkenntnisse und die Quellen im Repository. Gehe nicht ungeprüft von den Annahmen dieser Aufgabenbeschreibung aus.
+
+Insbesondere darf keine vollständige TeX-Live-Installation erforderlich sein.
+
+## 2. Windows-Installer
+
+Verwende vorzugsweise Inno Setup zur Erstellung eines eigenständigen EXE-Installers. Falls eine andere Technologie für die Anforderungen wesentlich besser geeignet ist, begründe diese Entscheidung vor der Implementierung.
+
+Der Installer soll:
+
+- TLPerl vollständig enthalten und offline installierbar sein.
+- Unter aktuellen unterstützten Windows-Versionen funktionieren.
+- Keine Administratorrechte benötigen.
+- Keine zusätzliche Laufzeitumgebung voraussetzen.
+- Standardmäßig nach `%LOCALAPPDATA%\TLPerl` installieren.
+- Den benötigten bin-Ordner automatisch zum Benutzer-PATH hinzufügen.
+- Vorhandene PATH-Einträge unverändert erhalten.
+- Doppelte PATH-Einträge vermeiden.
+- Bereits vorhandene Perl-Installationen erkennen.
+- Andere Perl-Installationen weder überschreiben noch ungefragt deaktivieren.
+- Eine erneute Installation und ein Upgrade sauber unterstützen.
+- Eine reguläre Deinstallation über die Windows-Einstellungen ermöglichen.
+- Bei der Deinstallation ausschließlich die eigenen Dateien und selbst hinzugefügten PATH-Einträge entfernen.
+- Keine Änderungen an MiKTeX, TeX Live, VS Code oder anderen Anwendungen vornehmen.
+
+Berücksichtige insbesondere Installationspfade mit Leerzeichen, Umlauten und anderen Unicode-Zeichen.
+
+Der Installer soll eine verständliche, minimalistische Benutzeroberfläche auf Deutsch und Englisch haben.
+
+Am Ende der Installation soll eine leicht verständliche Erfolgsmeldung erscheinen. Falls VS Code oder andere Anwendungen neu gestartet werden müssen, soll darauf hingewiesen werden.
+
+## 3. Automatisierte Beschaffung von TLPerl
+
+Erstelle ein Build-Skript, vorzugsweise in PowerShell, das:
+
+1. Den offiziellen TeX-Live-Netzwerkinstaller herunterlädt.
+2. Die Integrität der heruntergeladenen Datei überprüft.
+3. Ausschließlich die benötigte TLPerl-Umgebung extrahiert.
+4. Die Versionsnummer des enthaltenen Perl-Interpreters ermittelt.
+5. Die benötigten Dateien und Module auf Vollständigkeit überprüft.
+6. Die erforderlichen Lizenz- und Copyright-Dateien bereitstellt.
+7. Den Windows-Installer erzeugt.
+8. Eine SHA-256-Prüfsumme für den fertigen Installer erzeugt.
+
+Verwende für veröffentlichte Builds eine explizit festgelegte Upstream-Version beziehungsweise einen eindeutig identifizierten Download mit festgelegter Prüfsumme.
+
+Erfinde keine Prüfsummen und behaupte keine kryptografische Authentizitätsprüfung, wenn hierfür keine geeigneten Upstream-Informationen verfügbar sind.
+
+Gestalte die Aktualisierung auf neue TeX-Live- beziehungsweise TLPerl-Versionen möglichst einfach. Upstream-URLs, Versionen und Prüfsummen sollen zentral in einer dafür vorgesehenen Konfigurationsdatei gepflegt werden.
+
+Trenne die Beschaffung neuer Upstream-Versionen vom eigentlichen reproduzierbaren Release-Build.
+
+## 4. Projektstruktur
+
+Entwickle eine einfache und nachvollziehbare Projektstruktur, beispielsweise:
+
+```text
+tlperl-installer/
+├── installer/
+│   └── tlperl.iss
+├── scripts/
+│   ├── fetch-tlperl.ps1
+│   ├── build.ps1
+│   └── test.ps1
+├── config/
+│   └── upstream.json
+├── tests/
+├── docs/
+│   ├── INSTALLATION.md
+│   ├── MAINTENANCE.md
+│   └── TROUBLESHOOTING.md
+├── licenses/
+├── .github/
+│   └── workflows/
+├── README.md
+├── CHANGELOG.md
+├── LICENSE
+└── .gitignore
+```
+
+Du darfst die Struktur begründet vereinfachen oder verändern.
+
+Generierte Dateien, heruntergeladene Archive, extrahierte Perl-Distributionen und Installer sollen nicht versehentlich in Git eingecheckt werden.
+
+## 5. Versionsverwaltung
+
+Unterscheide klar zwischen:
+
+- der Version meines Installer-Projekts,
+- der enthaltenen Perl-Version,
+- der zugrunde liegenden TeX-Live-Version beziehungsweise dem Upstream-Archiv.
+
+Verwende für das Installer-Projekt eine nachvollziehbare Versionsstrategie.
+
+Der Dateiname des fertigen Installers soll die relevanten Versionsinformationen und die unterstützte Architektur enthalten.
+
+Neue Installer-Versionen sollen als Upgrade der bisherigen Installation erkannt werden. Verwende dazu eine dauerhaft stabile Installer-Identität.
+
+Achte darauf, dass beim Upgrade auf eine neue Perl-Version keine inkompatiblen oder veralteten Dateien aus der vorherigen Installation übrig bleiben.
+
+## 6. Tests und Qualitätssicherung
+
+Erstelle automatisierte Tests, soweit dies sinnvoll möglich ist.
+
+Überprüfe mindestens:
+
+- Erfolgreiche Installation ohne Administratorrechte.
+- Ausführung von `perl -v`.
+- Verfügbarkeit der von Latexmk benötigten Perl-Module.
+- Ausführung von `latexmk -v` bei installiertem MiKTeX.
+- Kompilierung eines einfachen LuaLaTeX-Dokuments.
+- Kompilierung eines Dokuments mit Inhaltsverzeichnis und Querverweisen.
+- Kompilierung eines Dokuments mit biblatex und Biber.
+- Verwendung eines separaten Build-Verzeichnisses.
+- Verarbeitung von Dateipfaden mit Leerzeichen und Umlauten.
+- Wiederholte Installation.
+- Upgrade einer bestehenden Installation.
+- Verhalten bei bereits installiertem Strawberry Perl.
+- Installation mit bestehendem Benutzer-PATH.
+- Vollständige und saubere Deinstallation.
+- Fehlerbehandlung bei beschädigten oder unvollständigen Upstream-Archiven.
+
+Prüfe auch, ob MiKTeX den über den Benutzer-PATH verfügbaren Perl-Interpreter tatsächlich findet.
+
+Für Integrationstests darf MiKTeX in einer separaten Windows-Testumgebung installiert werden. MiKTeX selbst soll aber nicht Bestandteil des TLPerl-Installers werden.
+
+Unterscheide im abschließenden Bericht ausdrücklich zwischen tatsächlich ausgeführten Tests und lediglich vorgesehenen oder noch manuell durchzuführenden Tests.
+
+## 7. Automatisierung mit GitHub Actions
+
+Erstelle möglichst einen einfachen GitHub-Actions-Workflow, der auf einem Windows-Runner:
+
+- die festgelegte TLPerl-Version herunterlädt,
+- die Integrität der Dateien prüft,
+- den Installer baut,
+- automatisierte Tests ausführt,
+- den Installer und seine SHA-256-Prüfsumme als Build-Artefakte bereitstellt.
+
+Bei einem Versions-Tag soll optional ein GitHub Release erstellt werden können.
+
+Der Workflow soll auch ohne kostenpflichtige Dienste nutzbar sein.
+
+Berücksichtige die Möglichkeit, später eine digitale Code-Signatur zu integrieren. Das Projekt muss aber auch ohne vorhandenes Signaturzertifikat gebaut und getestet werden können.
+
+Dokumentiere den Unterschied zwischen signierten und unsignierten Installern und mögliche Windows-SmartScreen-Hinweise. Sicherheitsmechanismen sollen nicht umgangen oder deaktiviert werden.
+
+## 8. Lizenzierung
+
+Recherchiere sorgfältig die Lizenzbedingungen aller weiterverteilten Bestandteile.
+
+Stelle insbesondere sicher, dass:
+
+- die Lizenztexte der enthaltenen Perl-Komponenten verfügbar sind,
+- Copyright-Hinweise erhalten bleiben,
+- gegebenenfalls erforderliche Quellcodeinformationen oder Quellcodebereitstellungen berücksichtigt werden,
+- keine falschen Aussagen über die Lizenzierung des Gesamtpakets gemacht werden.
+
+Dokumentiere offene lizenzrechtliche Fragen ausdrücklich.
+
+Der eigene Installer-Quellcode soll möglichst unter einer einfachen Open-Source-Lizenz stehen, beispielsweise MIT, sofern dies mit den übrigen Anforderungen vereinbar ist.
+
+## 9. Dokumentation für Anwender
+
+Erstelle eine kurze deutschsprachige Installationsanleitung, die für LaTeX-Anfänger verständlich ist.
+
+Der Anwender soll im Normalfall nur:
+
+1. Den Installer herunterladen.
+2. Den Installer ausführen.
+3. VS Code neu starten.
+
+Außerdem soll die Anleitung eine einfache Möglichkeit zur Überprüfung der Installation enthalten:
+
+```powershell
+perl -v
+latexmk -v
+```
+
+Dokumentiere häufige Probleme und ihre Lösungen, insbesondere konkurrierende Perl-Installationen und nicht aktualisierte Umgebungsvariablen.
+
+## 10. Wartungsanleitung für mich als Projektbetreiber
+
+Dieser Punkt ist besonders wichtig.
+
+Erstelle eine ausführliche, eigenständige deutschsprachige Datei `docs/MAINTENANCE.md`.
+
+Die Anleitung soll auch in mehreren Jahren verständlich sein, wenn ich mich nicht mehr an die ursprüngliche Implementierung erinnere.
+
+Beschreibe Schritt für Schritt:
+
+- Welche Werkzeuge ich für einen lokalen Build benötige.
+- Wie ich erkenne, dass eine neue TLPerl-Version verfügbar ist.
+- Woher ich das neue Upstream-Archiv beziehe.
+- Wie ich die Prüfsumme ermittle und überprüfe.
+- Welche Konfigurationsdatei ich aktualisieren muss.
+- Wie ich einen neuen Installer erstelle.
+- Wie ich die Kompatibilität mit aktuellen MiKTeX- und Latexmk-Versionen prüfe.
+- Wie ich die Installations-, Upgrade- und Deinstallationstests durchführe.
+- Wie ich einen neuen Release veröffentliche.
+- Wie ich gegebenenfalls zu einer vorherigen funktionierenden Version zurückkehre.
+- Was zu tun ist, falls TeX Live die interne Verzeichnisstruktur verändert.
+- Wie die GitHub-Actions-Automatisierung funktioniert.
+- Wann überhaupt ein Update sinnvoll beziehungsweise notwendig ist.
+- Wie ich die digitale Signierung später einrichten kann.
+
+Ergänze am Ende eine kompakte Release-Checkliste zum Abhaken.
+
+Das langfristige Ziel ist, dass ein gewöhnliches Update nur die Aktualisierung weniger Konfigurationswerte und die Ausführung eines Build-Skripts beziehungsweise eines CI-Workflows erfordert.
+
+## 11. Vorgehensweise
+
+Arbeite eigenständig und strukturiert.
+
+1. Recherchiere zunächst die technischen Voraussetzungen.
+2. Erstelle einen kurzen Implementierungsplan.
+3. Implementiere das vollständige Projekt.
+4. Führe die verfügbaren Tests durch.
+5. Behebe festgestellte Probleme.
+6. Vervollständige die Dokumentation.
+7. Prüfe abschließend das gesamte Repository auf Wartbarkeit und Verständlichkeit.
+
+Falls die aktuelle Entwicklungsumgebung keine Windows-Installer erzeugen oder testen kann, implementiere trotzdem alle notwendigen Build-Dateien und CI-Workflows. Kennzeichne klar, welche Schritte noch auf einem Windows-System ausgeführt werden müssen.
+
+Liefere keine bloße Konzeptbeschreibung, sondern ein vollständiges Softwareprojekt.
+
+## 12. Abschlussbericht
+
+Gib am Ende eine übersichtliche Zusammenfassung mit:
+
+- der gewählten Architektur,
+- den erstellten Dateien,
+- den genauen Build-Befehlen,
+- dem Speicherort des erzeugten Installers,
+- den durchgeführten Tests und ihren Ergebnissen,
+- bekannten Einschränkungen,
+- offenen Fragen,
+- dem zukünftig erforderlichen Wartungsaufwand.
+
+Bevorzuge eine kleine, robuste und verständliche Lösung gegenüber einer umfangreichen, komplexen Implementierung.
+
+## 13. Verbindliche Freigabekriterien
+
+Betrachte das Projekt erst dann als fertiggestellt, wenn der Installer erfolgreich gebaut und tatsächlich unter Windows getestet wurde.
+
+Ein erfolgreicher Build allein ist kein ausreichender Funktionsnachweis.
+
+Führe insbesondere vollständige End-to-End-Tests in einer möglichst sauberen Windows-Testumgebung durch, in der zuvor kein Perl installiert war.
+
+Teste den gesamten Ablauf aus Sicht eines technisch unerfahrenen Buchlesers:
+
+1. Installation von MiKTeX.
+2. Installation von TLPerl mit dem erstellten Installer.
+3. Überprüfung von Perl und Latexmk.
+4. Integration in VS Code mit LaTeX Workshop.
+5. Erfolgreiche Kompilierung repräsentativer LaTeX-Dokumente.
+6. Upgrade und anschließende Deinstallation.
+
+Behebe alle festgestellten Fehler und wiederhole nach jeder relevanten Änderung die betroffenen Tests. Führe vor der endgültigen Freigabe sämtliche automatisierten Tests erneut aus.
+
+Überprüfe außerdem die Sicherheitsaspekte, Fehlerbehandlung, Lizenzkonformität und Wartbarkeit des Projekts.
+
+Ein fehlgeschlagener Test darf nicht dadurch umgangen werden, dass der Test entfernt, abgeschwächt oder deaktiviert wird.
+
+Erstelle abschließend einen dokumentierten Testbericht mit Testumgebung, Testfällen, erwarteten und tatsächlichen Ergebnissen sowie bekannten Einschränkungen.
+
+Falls dir keine geeignete Windows-Testumgebung zur Verfügung steht, nutze nach Möglichkeit einen Windows-CI-Runner. Kennzeichne alle verbleibenden ungetesteten Funktionen ausdrücklich.
+
+Liefere keinen ungetesteten Installer als produktionsreif aus. Melde transparent, wenn die Freigabekriterien noch nicht vollständig erfüllt sind.
