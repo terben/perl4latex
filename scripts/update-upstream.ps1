@@ -74,7 +74,7 @@ $work = New-CleanDirectory (Join-Path $root 'work\update')
 # ---------------------------------------------------------------------------
 function Find-Gpgv {
     if ($GpgvPath) { return $GpgvPath }
-    $c = Get-Command gpgv.exe -CommandType Application -ErrorAction SilentlyContinue
+    $c = Get-Command gpgv.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($c) { return $c.Source }
     foreach ($p in @("$env:ProgramFiles\Git\usr\bin\gpgv.exe", "${env:ProgramFiles(x86)}\GnuPG\bin\gpgv.exe", "$env:ProgramFiles\GnuPG\bin\gpgv.exe")) {
         if ($p -and (Test-Path -LiteralPath $p)) { return $p }

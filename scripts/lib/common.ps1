@@ -67,7 +67,10 @@ function Invoke-Download([string]$Url, [string]$OutFile, [int]$TimeoutSec = 900,
     if ($Url -match '^file:') {
         Copy-Item -LiteralPath ([Uri]$Url).LocalPath -Destination $part
     } else {
-        $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue
+        # Select-Object -First 1: Es kann mehrere curl.exe im PATH geben (z. B.
+        # Windows und Git for Windows auf GitHub-Runnern); dann liefert
+        # Get-Command ein Array und .Source waere kein gueltiger Pfad.
+        $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($curl) {
             $curlArgs = @('--silent', '--fail', '--location', '--proto', '=https', '--tlsv1.2',
                           '--retry', '3', '--retry-delay', '5', '--max-time', "$TimeoutSec", '--output', $part, $Url)
@@ -281,7 +284,7 @@ function Find-Iscc([string]$Hint) {
     $candidates = @()
     if ($Hint) { $candidates += $Hint }
     if ($env:ISCC) { $candidates += $env:ISCC }
-    $cmd = Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue
+    $cmd = Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cmd) { $candidates += $cmd.Source }
     foreach ($base in @("$env:LOCALAPPDATA\Programs", $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
         if (-not $base) { continue }
