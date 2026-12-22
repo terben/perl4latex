@@ -351,8 +351,12 @@ Tags `v*` und manuell („Run workflow“). Ablauf auf `windows-2025`:
    (die Runner-Images enthalten Strawberry Perl) – nur so ist „kein Perl
    vorhanden“ prüfbar. Strawberry wird danach im Test `P1` als „anderes Perl“
    verwendet.
-6. `tests\ci\install-miktex.ps1` – neuestes MiKTeX (Signatur geprüft), nur
-   Testumgebung.
+6. `tests\ci\install-miktex.ps1` – MiKTeX in der in `tests\ci\miktex.json`
+   festgelegten Version, nur Testumgebung. Das MiKTeX-Setup ist **nicht**
+   Authenticode-signiert; geprüft wird die auf <https://miktex.org/download>
+   veröffentlichte SHA-256. Neue MiKTeX-Version testen: Dateiname, Größe und
+   SHA-256 von dieser Seite in `miktex.json` übernehmen. Anschließend
+   aktualisiert das Skript MiKTeX auf den aktuellen Paketstand (inkl. Latexmk).
 7. `test.ps1 -RequireLatex` mit Upgrade- und Strawberry-Test.
 8. Artefakte: `tlperl-installer` (exe + sha256), `test-report`.
 9. Bei Tags: Job `release` legt einen **Entwurf** an.
@@ -416,7 +420,7 @@ Signaturverfahren des Anbieters als Schritt einfügen und `-SignToolCommand`
 | `scripts\lib\common.ps1` | gemeinsame Funktionen |
 | `tests\latex\` | Testdokumente |
 | `tests\upgrade-baseline\` | ältere Upstream-Konfiguration für Upgrade-Tests |
-| `tests\ci\install-miktex.ps1` | MiKTeX für CI |
+| `tests\ci\install-miktex.ps1`, `tests\ci\miktex.json` | MiKTeX für CI (festgelegte Version + SHA-256) |
 | `licenses\` | Lizenztexte, Drittanbieterhinweise |
 | `docs\` | Dokumentation |
 | `work\`, `dist\` | erzeugt, nicht in Git |

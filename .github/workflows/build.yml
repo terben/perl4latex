@@ -35,7 +35,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: work/downloads
-          key: downloads-${{ hashFiles('config/upstream.json', 'tests/upgrade-baseline/*.json') }}
+          key: downloads-${{ hashFiles('config/upstream.json', 'tests/upgrade-baseline/*.json', 'tests/ci/miktex.json') }}
 
       - name: Inno Setup installieren (festgelegte Version, Hash + Signatur geprueft)
         run: ./scripts/install-build-tools.ps1

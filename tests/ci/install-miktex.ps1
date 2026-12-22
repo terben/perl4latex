@@ -5,33 +5,25 @@
     TLPerl-Installers.
 
 .DESCRIPTION
-    - Ermittelt den neuesten "basic-miktex-*-x64.exe" im offiziellen CTAN-Verzeichnis.
-    - Prueft die Authenticode-Signatur (muss gueltig sein).
+    - Laedt das in tests\ci\miktex.json festgelegte MiKTeX-Setup.
+    - Prueft Groesse und SHA-256. Das MiKTeX-Setup ist nicht Authenticode-
+      signiert; die SHA-256 stammt von der offiziellen Downloadseite
+      https://miktex.org/download.
     - Installiert unbeaufsichtigt nur fuer den aktuellen Benutzer (--private).
     - Aktiviert die automatische Paketinstallation (sonst wuerden Dialoge die
-      Tests blockieren) und aktualisiert MiKTeX.
+      Tests blockieren) und aktualisiert MiKTeX auf den aktuellen Paketstand.
 #>
 [CmdletBinding()]
-param(
-    [string]$Mirror = 'https://mirror.ctan.org/systems/win32/miktex/setup/windows-x64/'
-)
+param()
 
 . "$PSScriptRoot\..\..\scripts\lib\common.ps1"
 
-Write-Step 'MiKTeX-Setup ermitteln'
-$listing = Join-Path (Get-RepoRoot) 'work\miktex-listing.html'
-Invoke-Download -Url $Mirror -OutFile $listing
-$names = [regex]::Matches([IO.File]::ReadAllText($listing), 'basic-miktex-(\d+)\.(\d+)-x64\.exe') |
-    Sort-Object { [int]$_.Groups[1].Value }, { [int]$_.Groups[2].Value } | ForEach-Object Value
-$name = @($names)[-1]
-if (-not $name) { throw "Kein basic-miktex-*-x64.exe unter $Mirror gefunden." }
-Write-Info "Neueste Version: $name"
+$cfg = Read-JsonFile (Join-Path $PSScriptRoot 'miktex.json')
 
-$setup = Join-Path (Get-RepoRoot) "work\downloads\$name"
-Invoke-Download -Url ($Mirror.TrimEnd('/') + '/' + $name) -OutFile $setup
-$sig = Get-AuthenticodeSignature -LiteralPath $setup
-if ($sig.Status -ne 'Valid') { throw "Authenticode-Signatur des MiKTeX-Setups ungueltig: $($sig.Status)" }
-Write-Ok "Signatur gueltig: $($sig.SignerCertificate.Subject)"
+Write-Step "MiKTeX-Setup $($cfg.version) beschaffen"
+$setup = Join-Path (Get-RepoRoot) "work\downloads\$($cfg.fileName)"
+Get-VerifiedDownload -Urls $cfg.urls -OutFile $setup -Sha256 $cfg.sha256 -Size $cfg.size
+Write-Info "SHA-256-Quelle: $($cfg.sha256Source)"
 
 Write-Step 'MiKTeX installieren (nur aktueller Benutzer)'
 $p = Start-Process -FilePath $setup -ArgumentList @('--unattended', '--private') -Wait -PassThru

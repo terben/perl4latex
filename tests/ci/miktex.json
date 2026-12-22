@@ -1,0 +1,12 @@
+{
+  "_comment": "NUR TESTUMGEBUNG (CI). MiKTeX ist kein Bestandteil des TLPerl-Installers. Das MiKTeX-Setup ist nicht Authenticode-signiert; die Integritaet wird ueber die auf https://miktex.org/download veroeffentlichte SHA-256 geprueft (abgeglichen am 2026-12-22). Bei neuer MiKTeX-Version: Dateiname, Groesse und SHA-256 von https://miktex.org/download uebernehmen.",
+  "version": "25.12",
+  "fileName": "basic-miktex-25.12-x64.exe",
+  "urls": [
+    "https://ftp.tu-chemnitz.de/pub/tex/systems/win32/miktex/setup/windows-x64/basic-miktex-25.12-x64.exe",
+    "https://miktex.org/download/ctan/systems/win32/miktex/setup/windows-x64/basic-miktex-25.12-x64.exe"
+  ],
+  "size": 148882184,
+  "sha256": "14b42dd9f4b4a7813a8bfd69c8f99316c2888cc4ee26f631f397e163d85d6c62",
+  "sha256Source": "https://miktex.org/download (Abschnitt Basic Installer 64-bit, Feld SHA-256)"
+}
