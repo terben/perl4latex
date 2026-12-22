@@ -8,8 +8,12 @@ Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fe
 ### Erledigt
 
 - Recherche abgeschlossen und dokumentiert: `docs/RESEARCH.md`, `docs/LICENSING.md`.
-- Vollständiges Projekt implementiert. Initialer Commit `8ae2d60` auf `main`,
-  noch kein Remote.
+- Vollständiges Projekt implementiert. Initialer Commit `8ae2d60` auf `main`.
+- GitHub-Repository (privat): <https://github.com/terben/tlperl-installer>,
+  Remote `origin` per SSH. Für dieses Repository ist lokal
+  `core.sshCommand = C:/Windows/System32/OpenSSH/ssh.exe` gesetzt, weil nur das
+  Windows-OpenSSH den Schlüssel aus dem Windows-`ssh-agent` nutzt; das `ssh` von
+  Git for Windows wird von GitHub abgewiesen.
 - Upstream festgelegt in `config/upstream.json`:
   - Quelle: TeX Live 2026, Release-Schnappschuss `historic/systems/texlive/2026/install-tl.zip`
     (`install-tl-20260301`), Perl 5.42.0 x64, 2002 Dateien in `tlpkg/tlperl`.
@@ -68,15 +72,17 @@ Freigabekriterien aus Abschnitt 13, die noch nicht erfüllt sind:
 3. Ende-zu-Ende-Test in sauberer Umgebung (Windows-Sandbox/VM ohne Perl):
    MiKTeX frisch installieren, dann TLPerl, Prüfung, VS Code, Upgrade,
    Deinstallation.
-4. CI: GitHub-Repository anlegen, pushen, den Workflow einmal erfolgreich
-   durchlaufen lassen. Bisher ist er nie gelaufen. Der Lauf prüft auch echtes
+4. CI: Der Workflow muss einmal erfolgreich durchlaufen. Der erste Lauf
+   startete am 22.12.2026 nach dem ersten Push; sein Ergebnis bitte prüfen. Der Lauf prüft auch echtes
    Strawberry Perl und frisch installiertes MiKTeX.
 5. Ergebnisse von 1–4 in `docs/TESTREPORT.md` eintragen und Freigabestatus anpassen.
 
 Vom Projektbetreiber zu entscheiden:
 
 - Copyright-Inhaber in `LICENSE` und `publisher` in `config/project.json`:
-  derzeit Platzhalter. `projectUrl` nach Anlegen des GitHub-Repositorys eintragen.
+  derzeit Platzhalter. `projectUrl` ist eingetragen. Vor dem Release
+  entscheiden, ob das Repository öffentlich wird (sonst können Leser die
+  Releases nicht herunterladen).
 - Fingerabdruck des TeX-Live-Schlüssels im Browser mit
   <https://tug.org/texlive/gpg.html> abgleichen.
 - Lizenzfragen (`docs/LICENSING.md`, „Offene Fragen“):
