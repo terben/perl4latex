@@ -2,13 +2,15 @@
 # Installer + SHA-256 als Artefakte bereit. Bei einem Tag "v*" wird zusaetzlich
 # ein GitHub-Release als ENTWURF angelegt (manuelle Freigabe in der GitHub-Oberflaeche).
 # Beschreibung: docs/MAINTENANCE.md, Abschnitt "GitHub Actions".
+#
+# Ausloeser: nur Tags "v*" und manueller Start ("Run workflow" bzw.
+# gh workflow run build.yml --ref main). Gewoehnliche Pushes auf main starten
+# KEINEN Lauf, um Actions-Minuten des privaten Repositorys zu sparen.
 name: Build und Test
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 
 permissions:

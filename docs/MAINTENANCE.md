@@ -12,7 +12,8 @@ powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -Url <URL> 
 # config\project.json: version erhöhen, CHANGELOG.md ergänzen
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -PreviousInstaller <alter Installer>
-git commit … ; git tag vX.Y.Z ; git push --tags   # CI baut, testet, legt Release-Entwurf an
+git commit … ; git push ; gh workflow run build.yml --ref main   # CI manuell starten, grün abwarten
+git tag vX.Y.Z ; git push --tags   # CI baut, testet, legt Release-Entwurf an
 ```
 
 ---
@@ -340,8 +341,75 @@ Symptome und Abhilfe (alle Prüfungen brechen mit einer klaren Meldung ab):
 
 ## 13. GitHub Actions
 
-Datei: `.github/workflows/build.yml`. Läuft bei Push auf `main`, Pull-Requests,
-Tags `v*` und manuell („Run workflow“). Ablauf auf `windows-2025`:
+Datei: `.github/workflows/build.yml`.
+
+### 13.1 Wann läuft der Workflow?
+
+Nur in zwei Fällen:
+
+* **Automatisch beim Push eines Tags `v…`** (z. B. `v1.1.0`). Dann wird
+  zusätzlich ein Release-Entwurf angelegt (Abschnitt 10).
+* **Manuell**, wenn Sie ihn starten (siehe 13.2).
+
+Gewöhnliche Pushes auf `main` und Pull-Requests starten **keinen** Lauf. Das
+spart Actions-Minuten, solange das Repository privat ist. Fehler fallen dafür
+erst auf, wenn Sie den Lauf starten. Starten Sie ihn deshalb **vor jedem
+Release-Tag** und nach größeren Änderungen an Skripten, Installer oder
+Konfiguration.
+
+### 13.2 Workflow manuell starten
+
+Der Lauf verwendet den Stand, der auf GitHub liegt. Änderungen also zuerst
+pushen (`git push`).
+
+**Im Browser:**
+
+1. Repository auf GitHub öffnen → Reiter **Actions**.
+2. Links den Workflow **„Build und Test“** auswählen.
+3. Rechts auf **„Run workflow“** klicken, Branch `main` lassen, erneut
+   **„Run workflow“** klicken.
+4. Nach wenigen Sekunden erscheint der Lauf in der Liste. Ein Klick darauf
+   zeigt die einzelnen Schritte. Der Lauf bricht spätestens nach 120 Minuten
+   ab (`timeout-minutes` in `build.yml`).
+5. Ergebnis: grüner Haken = alles bestanden. Unten auf der Seite des Laufs
+   unter **Artifacts** liegen `tlperl-installer` (Installer + `.sha256`) und
+   `test-report` (Testbericht).
+
+**Auf der Kommandozeile** (GitHub CLI `gh`, im Projektordner):
+
+```powershell
+gh workflow run build.yml --ref main     # Lauf starten
+gh run list --workflow build.yml         # Läufe anzeigen (neuester oben)
+gh run watch                             # laufenden Lauf verfolgen (Auswahl)
+gh run view <Lauf-ID> --log-failed       # bei Fehler: Log der fehlgeschlagenen Schritte
+gh run download <Lauf-ID>                # Artefakte herunterladen
+```
+
+### 13.3 Öffentliches oder privates Repository
+
+* **Privat:** Es gilt ein monatliches Freikontingent an Actions-Minuten.
+  Windows-Minuten werden stärker angerechnet als Linux-Minuten. Deshalb die
+  sparsamen Auslöser aus 13.1.
+* **Öffentlich:** Die Standard-Runner (auch Windows) sind kostenlos und ohne
+  Minutenbegrenzung. Dann können Sie die automatischen Läufe wieder
+  einschalten, indem Sie in `build.yml` unter `on:` ergänzen:
+  ```yaml
+  on:
+    push:
+      branches: [main]
+      tags: ['v*']
+    pull_request:
+    workflow_dispatch:
+  ```
+  Hinweise für öffentliche Repositories: Logs und Artefakte sind für alle
+  sichtbar (das Projekt enthält keine Geheimnisse). Pull-Requests aus fremden
+  Forks laufen erst nach Ihrer Freigabe (GitHub-Standard für neue Mitwirkende)
+  und erhalten keine Secrets. Ein späteres Signaturzertifikat ist damit vor
+  fremdem Code geschützt.
+
+### 13.4 Ablauf eines Laufs
+
+Ablauf auf `windows-2025`:
 
 1. Bei Tags: prüft, ob Tag = `config\project.json`-Version.
 2. Cache für `work\downloads` (Schlüssel = Hash der Upstream-Konfiguration).
@@ -360,9 +428,6 @@ Tags `v*` und manuell („Run workflow“). Ablauf auf `windows-2025`:
 7. `test.ps1 -RequireLatex` mit Upgrade- und Strawberry-Test.
 8. Artefakte: `tlperl-installer` (exe + sha256), `test-report`.
 9. Bei Tags: Job `release` legt einen **Entwurf** an.
-
-Kostenlos: öffentliche Repositories haben unbegrenzte Actions-Minuten, private
-ein monatliches Freikontingent (Windows-Minuten zählen doppelt).
 
 Einschränkung: Der Runner-Benutzer ist Administrator; der Test „ohne
 Adminrechte“ ist dort nur eingeschränkt aussagekräftig (der Installer fordert
@@ -441,6 +506,7 @@ stellt das in VS Code ein; Test `S3` prüft es.
 - [ ] `scripts\test.ps1 -PreviousInstaller <letztes Release>`: 0 fehlgeschlagen
 - [ ] Manuelle Prüfung in sauberer Umgebung (Abschnitt 9): Doppelklick-Installation, VS Code + LaTeX Workshop, Deinstallation
 - [ ] `docs\TESTREPORT.md` aktualisiert
-- [ ] Commit, Tag `vX.Y.Z` gepusht, CI grün
+- [ ] Commit gepusht, CI manuell gestartet (Abschnitt 13.2) und grün
+- [ ] Tag `vX.Y.Z` gepusht, CI grün
 - [ ] Release-Entwurf geprüft (Assets, `.sha256`, Text) und veröffentlicht
 - [ ] Link im Buch / auf der Webseite geprüft

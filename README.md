@@ -59,3 +59,33 @@ Der Projektcode steht unter der [MIT-Lizenz](LICENSE). **Sie gilt nicht für
 Perl/TLPerl und die übrigen weiterverteilten Komponenten** – siehe
 [licenses/THIRD-PARTY-NOTICES.md](licenses/THIRD-PARTY-NOTICES.md) und
 [docs/LICENSING.md](docs/LICENSING.md).
+
+## AI Assistance
+
+Dieses Projekt ist mit Unterstützung von **Claude** (Modell Claude Opus 5.5 von
+Anthropic, eingesetzt über Claude Code) entstanden.
+
+**Beitrag von Claude:**
+
+- Recherche zu TLPerl, Upstream-Quellen, Plattformen und Lizenzen
+  ([docs/RESEARCH.md](docs/RESEARCH.md), [docs/LICENSING.md](docs/LICENSING.md)).
+- Der größte Teil des Quellcodes: Inno-Setup-Skript, PowerShell-Skripte für
+  Beschaffung, Build, Tests und Upstream-Update, GitHub-Actions-Workflow.
+- Die Dokumentation einschließlich Wartungsanleitung und Testbericht.
+- Ausführung der automatisierten Tests auf einem lokalen Windows-System und
+  in der CI, Analyse der Fehler und deren Behebung.
+
+**Beitrag des Projektbetreibers:**
+
+- Ziele, Anforderungen und verbindliche Freigabekriterien.
+- Alle Entscheidungen (z. B. Lizenz, Sichtbarkeit des Repositorys,
+  Veröffentlichung).
+- Prüfung der Ergebnisse und Verantwortung für das veröffentlichte Projekt.
+- Manuelle Tests, die eine KI nicht durchführen kann (Bedienung der
+  Installer-Oberfläche, VS Code, saubere Testumgebung); Stand siehe
+  [docs/TESTREPORT.md](docs/TESTREPORT.md).
+
+Commits, an denen Claude mitgewirkt hat, tragen die Zeile
+`Co-Authored-By: Claude …`. Prüfsummen und Aussagen zur Authentizität stammen
+nicht aus dem Modellwissen, sondern wurden aus den Upstream-Dateien berechnet
+bzw. per GPG-Signatur geprüft (siehe [docs/RESEARCH.md](docs/RESEARCH.md)).
