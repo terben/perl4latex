@@ -1,5 +1,98 @@
 # Projekt: TLPerl Installer for Windows
 
+## Aktueller Projektstand (Stand: 22.12.2026)
+
+Die ursprüngliche Aufgabenbeschreibung steht unverändert ab „Hintergrund“.
+Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fehlt.
+
+### Erledigt
+
+- Recherche abgeschlossen und dokumentiert: `docs/RESEARCH.md`, `docs/LICENSING.md`.
+- Vollständiges Projekt implementiert. Initialer Commit `8ae2d60` auf `main`,
+  noch kein Remote.
+- Upstream festgelegt in `config/upstream.json`:
+  - Quelle: TeX Live 2026, Release-Schnappschuss `historic/systems/texlive/2026/install-tl.zip`
+    (`install-tl-20260301`), Perl 5.42.0 x64, 2002 Dateien in `tlpkg/tlperl`.
+  - Integrität: SHA-256 `16894548…64de93`.
+  - Authentizität: indirekt geprüft; der TLPerl-Inhalt ist dateiweise identisch
+    mit dem GPG-signierten aktuellen `tlnet`-Installer (TeX-Live-Schlüssel
+    `C78B82D8C79512F79CC0D7C80D5E5D9106BAB6BC`).
+- Installer: Inno Setup 7.1.1 (`installer/tlperl.iss`), Projektversion 1.0.0,
+  stabile AppId `{EDBC885A-6002-4887-9C6D-3C602A18343F}` (niemals ändern).
+  Ergebnis: `dist/TLPerl-Setup-1.0.0-perl5.42.0-tl2026-x64.exe` (8,9 MB).
+- Skripte:
+  - `scripts/install-build-tools.ps1` installiert Inno Setup.
+  - `scripts/fetch-tlperl.ps1` lädt, prüft und extrahiert TLPerl.
+  - `scripts/build.ps1` baut den Installer.
+  - `scripts/test.ps1` enthält die automatisierten Tests.
+  - `scripts/update-upstream.ps1` ist das Wartungswerkzeug für neue Upstream-Versionen.
+  - CI: `.github/workflows/build.yml`.
+- Automatisierte Tests lokal ausgeführt (Windows 10 22H2, ohne Adminrechte,
+  MiKTeX 26.5, Latexmk 4.88):
+  - Testordner mit Umlauten, inkl. echtem Upgrade von 0.9.0/Perl 5.40.1: 39/39 bestanden.
+  - Standardordner `%LOCALAPPDATA%\TLPerl`: 27/27 bestanden.
+  - Details: `docs/TESTREPORT.md`.
+- Dokumentation: `docs/INSTALLATION.md`, `TROUBLESHOOTING.md`, `MAINTENANCE.md`
+  (mit Release-Checkliste), `TESTREPORT.md`, `README.md`, `CHANGELOG.md`.
+
+### Wichtige Erkenntnisse (für künftige Arbeit)
+
+- TLPerl funktioniert nicht in Pfaden mit Zeichen außerhalb der
+  Windows-ANSI-Codepage (z. B. `Ω`, `中`). Der Installer lehnt solche Ordner ab.
+  Leerzeichen, Umlaute und `ß` funktionieren.
+- tug.org blockiert automatisierte Abrufe (HTTP 403). Diese Sperre nicht umgehen,
+  sondern die offiziellen Dateien über Mirrors nutzen (bevorzugt `ftp.tu-chemnitz.de`).
+- `mirror.ctan.org` verteilt Anfragen auf verschiedene Mirrors. Datei, `.sha512`
+  und `.asc` können dann nicht zusammenpassen, was zu einer falschen
+  „BAD signature“ führt. Für Signaturprüfungen immer einen festen Mirror verwenden.
+- `.ps1`- und `.iss`-Dateien müssen UTF-8 mit BOM und CRLF sein, sonst
+  verstümmeln PowerShell 5.1 bzw. Inno Setup die Umlaute. Test `S3` prüft das.
+- `scripts/test.ps1` installiert wirklich für den aktuellen Benutzer und
+  verändert vorübergehend den Benutzer-PATH. Der Wert wird gesichert und exakt
+  wiederhergestellt. Ist TLPerl bereits installiert, bricht der Test ab.
+- Der Upgrade-Test braucht einen älteren Installer. Er wird mit
+  `tests/upgrade-baseline/upstream-tl2025.json` gebaut (TL 2025 final, Perl 5.40.1);
+  siehe `docs/MAINTENANCE.md`, Abschnitt 9. Danach den aktuellen Installer neu
+  bauen, weil der Test gegen `work/stage` vergleicht.
+
+### Noch offen bis zum ersten Release (v1.0.0)
+
+Freigabekriterien aus Abschnitt 13, die noch nicht erfüllt sind:
+
+1. Manueller GUI-Test: Doppelklick-Installation, Sprachwahl DE/EN, Ordnerseite,
+   Hinweis auf ein anderes Perl, Fehlermeldung bei ungeeignetem Ordner,
+   Erfolgsmeldung, Deinstallation über „Einstellungen → Apps“. Bisher lief
+   alles nur still (`/VERYSILENT`).
+2. VS Code + LaTeX Workshop: Dokument speichern, und das PDF entsteht. Bisher ist
+   nur das Latexmk-Kommando von LaTeX Workshop nachgestellt (Test L6).
+3. Ende-zu-Ende-Test in sauberer Umgebung (Windows-Sandbox/VM ohne Perl):
+   MiKTeX frisch installieren, dann TLPerl, Prüfung, VS Code, Upgrade,
+   Deinstallation.
+4. CI: GitHub-Repository anlegen, pushen, den Workflow einmal erfolgreich
+   durchlaufen lassen. Bisher ist er nie gelaufen. Der Lauf prüft auch echtes
+   Strawberry Perl und frisch installiertes MiKTeX.
+5. Ergebnisse von 1–4 in `docs/TESTREPORT.md` eintragen und Freigabestatus anpassen.
+
+Vom Projektbetreiber zu entscheiden:
+
+- Copyright-Inhaber in `LICENSE` und `publisher` in `config/project.json`:
+  derzeit Platzhalter. `projectUrl` nach Anlegen des GitHub-Repositorys eintragen.
+- Fingerabdruck des TeX-Live-Schlüssels im Browser mit
+  <https://tug.org/texlive/gpg.html> abgleichen.
+- Lizenzfragen (`docs/LICENSING.md`, „Offene Fragen“):
+  - Perl-Quellcode zusätzlich als Release-Asset bereitstellen?
+  - Ist die Weitergabe von `vcruntime140*.dll` abgedeckt?
+  - Fällt die Nutzung im Rahmen des Lehrbuchs unter die Inno-Setup-Lizenzbitte
+    an kommerzielle Nutzer?
+
+Danach den Release-Ablauf in `docs/MAINTENANCE.md` (Abschnitte 10 und 16)
+befolgen: Tag `v1.0.0` pushen, die CI legt einen Release-Entwurf an, prüfen,
+veröffentlichen, Link im Buch eintragen.
+
+Nicht getestet und optional: Windows 11, ARM64, systemweit installiertes MiKTeX,
+signierter Installer (Signatur ist vorbereitet, siehe `docs/MAINTENANCE.md`,
+Abschnitt 14).
+
 ## Hintergrund
 
 Ich schreibe ein deutschsprachiges LaTeX-Lehrbuch für angehende Naturwissenschaftler. Als Entwicklungsumgebung empfehle ich Visual Studio Code mit LaTeX Workshop, MiKTeX und Latexmk.
