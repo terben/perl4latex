@@ -337,7 +337,12 @@ if ($Suite -contains 'Fetch') {
         function Invoke-Fetch([string[]]$ExtraArgs) {
             $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'fetch-tlperl.ps1'),
                         '-StageDir', (Join-Path $fdir 'stage'), '-WorkDir', (Join-Path $fdir 'work')) + $ExtraArgs
-            return Invoke-Native -FilePath (Get-Process -Id $PID).Path -Arguments $psArgs -TimeoutSec 600
+            $r = Invoke-Native -FilePath (Get-Process -Id $PID).Path -Arguments $psArgs -TimeoutSec 600
+            # Windows PowerShell bricht die Ausgabe ohne Konsole nach 120 Zeichen um,
+            # auch mitten im Wort (z. B. "SHA" / "-256"). Fuer die Meldungspruefung
+            # werden diese Umbrueche entfernt; der Text selbst bleibt unveraendert.
+            $r | Add-Member -NotePropertyName Flat -NotePropertyValue ($r.Output -replace '\r?\n', '')
+            return $r
         }
         function New-TestConfig([string]$Archive, [hashtable]$Override) {
             $c = Get-UpstreamConfig
@@ -361,7 +366,7 @@ if ($Suite -contains 'Fetch') {
             try { $fs.Position = [long]($fs.Length / 2); $b = $fs.ReadByte(); $fs.Position--; $fs.WriteByte(($b + 1) % 256) } finally { $fs.Dispose() }
             $r = Invoke-Fetch @('-ArchivePath', $bad)
             Assert-True ($r.ExitCode -ne 0) 'fetch-tlperl.ps1 hat das beschaedigte Archiv akzeptiert!'
-            Assert-True ($r.Output -match 'SHA-256 des Archivs stimmt nicht') "Unerwartete Fehlermeldung: $($r.Output)"
+            Assert-True ($r.Flat -match 'SHA-256 des Archivs stimmt nicht') "Unerwartete Fehlermeldung: $($r.Output)"
             "Exit-Code $($r.ExitCode), Meldung 'SHA-256 des Archivs stimmt nicht'"
         } | Out-Null
 
@@ -371,7 +376,7 @@ if ($Suite -contains 'Fetch') {
             [IO.File]::WriteAllBytes($bad, $bytes[0..([int]($bytes.Length / 2))])
             $r = Invoke-Fetch @('-ArchivePath', $bad)
             Assert-True ($r.ExitCode -ne 0) 'abgeschnittenes Archiv akzeptiert!'
-            Assert-True ($r.Output -match 'falsche Groesse') "Unerwartete Fehlermeldung: $($r.Output)"
+            Assert-True ($r.Flat -match 'falsche Groesse') "Unerwartete Fehlermeldung: $($r.Output)"
             "Exit-Code $($r.ExitCode), Meldung 'falsche Groesse'"
         } | Out-Null
 
@@ -380,7 +385,7 @@ if ($Suite -contains 'Fetch') {
             Edit-ZipCopy $bad { param($z) @($z.Entries | Where-Object { $_.FullName -like '*/tlpkg/tlperl/bin/perl5*.dll' }) | ForEach-Object { $_.Delete() } }
             $r = Invoke-Fetch @('-ArchivePath', $bad, '-UpstreamConfig', (New-TestConfig $bad @{}))
             Assert-True ($r.ExitCode -ne 0) 'unvollstaendiges Archiv akzeptiert!'
-            Assert-True ($r.Output -match 'Unerwartete Dateianzahl') "Unerwartete Fehlermeldung: $($r.Output)"
+            Assert-True ($r.Flat -match 'Unerwartete Dateianzahl') "Unerwartete Fehlermeldung: $($r.Output)"
             "Exit-Code $($r.ExitCode), Meldung 'Unerwartete Dateianzahl'"
         } | Out-Null
 
@@ -389,7 +394,7 @@ if ($Suite -contains 'Fetch') {
             $cfgPath = New-TestConfig $bad @{ expectedFileCount = 0 }
             $r = Invoke-Fetch @('-ArchivePath', $bad, '-UpstreamConfig', $cfgPath)
             Assert-True ($r.ExitCode -ne 0) 'unvollstaendiges Archiv akzeptiert!'
-            Assert-True ($r.Output -match 'perl\.exe laesst sich nicht ausfuehren|Pflichtdatei fehlt') "Unerwartete Fehlermeldung: $($r.Output)"
+            Assert-True ($r.Flat -match 'perl\.exe laesst sich nicht ausfuehren|Pflichtdatei fehlt') "Unerwartete Fehlermeldung: $($r.Output)"
             "Exit-Code $($r.ExitCode)"
         } | Out-Null
 
@@ -402,7 +407,7 @@ if ($Suite -contains 'Fetch') {
                 $w = New-Object IO.StreamWriter($e.Open()); $w.Write('boese'); $w.Dispose() }
             $r = Invoke-Fetch @('-ArchivePath', $bad, '-UpstreamConfig', (New-TestConfig $bad @{}))
             Assert-True ($r.ExitCode -ne 0) 'Zip-Slip-Archiv akzeptiert!'
-            Assert-True ($r.Output -match 'Unsicherer Pfad') "Unerwartete Fehlermeldung: $($r.Output)"
+            Assert-True ($r.Flat -match 'Unsicherer Pfad') "Unerwartete Fehlermeldung: $($r.Output)"
             Assert-True (-not (Get-ChildItem -LiteralPath $fdir -Recurse -Filter 'tlperl-zipslip.txt')) 'Datei ausserhalb des Zielordners geschrieben!'
             "Exit-Code $($r.ExitCode), Meldung 'Unsicherer Pfad'"
         } | Out-Null
@@ -411,7 +416,7 @@ if ($Suite -contains 'Fetch') {
             $cfgPath = New-TestConfig $goodArchive @{ expectedPerlVersion = '5.0.0' }
             $r = Invoke-Fetch @('-ArchivePath', $goodArchive, '-UpstreamConfig', $cfgPath)
             Assert-True ($r.ExitCode -ne 0) 'falsche Version akzeptiert!'
-            Assert-True ($r.Output -match 'entspricht nicht der Konfiguration') "Unerwartete Fehlermeldung: $($r.Output)"
+            Assert-True ($r.Flat -match 'entspricht nicht der Konfiguration') "Unerwartete Fehlermeldung: $($r.Output)"
             "Exit-Code $($r.ExitCode)"
         } | Out-Null
 
@@ -420,7 +425,7 @@ if ($Suite -contains 'Fetch') {
             $cfgPath = New-TestConfig $goodArchive @{ urls = @(([Uri]$bad).AbsoluteUri, ([Uri]$goodArchive).AbsoluteUri) }
             $r = Invoke-Fetch @('-UpstreamConfig', $cfgPath)
             Assert-True ($r.ExitCode -eq 0) "Fallback fehlgeschlagen: $($r.Output)"
-            Assert-True ($r.Output -match 'falsche SHA-256') 'erste (falsche) Quelle wurde nicht als falsch erkannt'
+            Assert-True ($r.Flat -match 'falsche SHA-256') 'erste (falsche) Quelle wurde nicht als falsch erkannt'
             'erste Quelle verworfen, zweite akzeptiert'
         } | Out-Null
 

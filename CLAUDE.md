@@ -8,7 +8,7 @@ Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fe
 ### Erledigt
 
 - Recherche abgeschlossen und dokumentiert: `docs/RESEARCH.md`, `docs/LICENSING.md`.
-- Vollständiges Projekt implementiert. Initialer Commit `8ae2d60` auf `main`.
+- Vollständiges Projekt implementiert. Initialer Commit `a81edd5` auf `main` (Historie am 22.12.2026 umgeschrieben: Claude als Autor, Projektbetreiber als Committer und Co-Autor).
 - GitHub-Repository (privat): <https://github.com/terben/tlperl-installer>,
   Remote `origin` per SSH. Für dieses Repository ist lokal
   `core.sshCommand = C:/Windows/System32/OpenSSH/ssh.exe` gesetzt, weil nur das

@@ -81,8 +81,16 @@ Write-Step '4/6 Perl-Version ermitteln'
 $perlExe = Join-Path $perlDir 'bin\perl.exe'
 if (-not (Test-Path -LiteralPath $perlExe)) { throw "perl.exe fehlt: $perlExe" }
 
-# Saubere Umgebung: fremde Perl-Variablen duerfen das Ergebnis nicht beeinflussen.
-$cleanEnv = @{ PERL5LIB = ''; PERLLIB = ''; PERL5OPT = ''; PERL5DB = '' }
+# Vor dem ersten Start: Die Perl-DLL muss im eigenen bin-Ordner liegen. Sonst
+# laedt Windows ueber den PATH eventuell die DLL eines anderen Perl (z. B.
+# Strawberry Perl gleicher Version), und die Pruefung liefe mit fremden Dateien.
+$ownDll = @(Get-ChildItem -LiteralPath (Join-Path $perlDir 'bin') -Filter 'perl5*.dll' -File)
+if ($ownDll.Count -ne 1) { throw "Pflichtdatei fehlt: perl\bin\perl5xx.dll (gefunden: $($ownDll.Count))" }
+
+# Saubere Umgebung: fremde Perl-Variablen und fremde Programmordner duerfen das
+# Ergebnis nicht beeinflussen. PATH enthaelt nur den eigenen bin-Ordner und Windows.
+$cleanEnv = @{ PERL5LIB = ''; PERLLIB = ''; PERL5OPT = ''; PERL5DB = ''
+               PATH = "$(Join-Path $perlDir 'bin');$env:SystemRoot\System32;$env:SystemRoot" }
 $tempCwd = New-CleanDirectory (Join-Path $WorkDir 'tmp-perlcheck')
 
 $r = Invoke-Native -FilePath $perlExe -WorkingDirectory $tempCwd -Environment $cleanEnv -Arguments @(
