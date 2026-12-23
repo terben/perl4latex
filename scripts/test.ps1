@@ -42,6 +42,15 @@
     Teilmenge: Static, Fetch, Install (Installations-, LaTeX-, Upgrade-,
     Deinstallationstests). Standard: alle.
 
+.PARAMETER LatexTimeoutSec
+    Zeitlimit je Latexmk-Aufruf (Standard 1200 s; MiKTeX laedt beim ersten
+    Lauf Pakete nach).
+
+.PARAMETER SetupTimeoutSec
+    Zeitlimit je Installer-/Deinstallationsaufruf (Standard 600 s). Eine
+    stille Installation, die z. B. auf ein Meldungsfenster wartet, wird danach
+    beendet und als Fehler gewertet.
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 #>
@@ -54,7 +63,8 @@ param(
     [switch]$SkipLatex,
     [switch]$RequireLatex,
     [string[]]$Suite = @('Static', 'Fetch', 'Install'),
-    [int]$LatexTimeoutSec = 1200
+    [int]$LatexTimeoutSec = 1200,
+    [int]$SetupTimeoutSec = 600
 )
 
 . "$PSScriptRoot\lib\common.ps1"
@@ -208,9 +218,22 @@ function Invoke-Installer([string]$Path, [string]$Dir, [string]$Tag) {
     $log = Join-Path $testsDir ("setup-{0:00}-{1}.log" -f $script:LogCounter, $Tag)
     $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"")
     if ($Dir) { $setupArgs += "/DIR=`"$Dir`"" }
-    $p = Start-Process -FilePath $Path -ArgumentList $setupArgs -Wait -PassThru
+    $p = Start-Process -FilePath $Path -ArgumentList $setupArgs -PassThru
+    $exitCode = Wait-SetupProcess $p $log
     $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' }
-    return [pscustomobject]@{ ExitCode = $p.ExitCode; Log = $log; LogText = $text }
+    return [pscustomobject]@{ ExitCode = $exitCode; Log = $log; LogText = $text }
+}
+
+# Wartet auf Setup/Uninstall. Eine stille Installation darf nie auf eine Eingabe
+# warten (z. B. ein nicht unterdrueckbares Meldungsfenster). Haengt sie, wird
+# sie nach $SetupTimeoutSec beendet und der Test schlaegt mit Hinweis fehl.
+function Wait-SetupProcess([System.Diagnostics.Process]$Process, [string]$Log) {
+    $null = $Process.Handle   # sonst liefert Windows PowerShell evtl. keinen ExitCode
+    if (-not $Process.WaitForExit($SetupTimeoutSec * 1000)) {
+        & taskkill.exe /PID $Process.Id /T /F 2>&1 | Out-Null
+        throw "Setup reagiert nach $SetupTimeoutSec s nicht mehr (wartet es auf eine Eingabe?) und wurde beendet. Log: $Log"
+    }
+    return $Process.ExitCode
 }
 
 function Invoke-Uninstaller([string]$Tag) {
@@ -219,7 +242,8 @@ function Invoke-Uninstaller([string]$Tag) {
     $exe = ([string]$entry.UninstallString).Trim('"')
     $script:LogCounter++
     $log = Join-Path $testsDir ("uninstall-{0:00}-{1}.log" -f $script:LogCounter, $Tag)
-    $p = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"") -Wait -PassThru
+    $p = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"") -PassThru
+    $null = Wait-SetupProcess $p $log
     # Der Inno-Uninstaller startet eine Kopie von sich selbst und kehrt sofort
     # zurueck. Daher warten, bis der Deinstallationseintrag verschwunden ist.
     $deadline = (Get-Date).AddSeconds(180)

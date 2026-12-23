@@ -21,6 +21,16 @@
 #ifndef MaxRelPathLen
   #define MaxRelPathLen 120
 #endif
+; Reproduzierbarkeit: Nur mit der in config\upstream.json festgelegten
+; Inno-Setup-Version kompilieren (z. B. haben GitHub-Runner eine andere
+; Version vorinstalliert).
+#ifndef InnoVersionRequired
+  #error "InnoVersionRequired fehlt. Bitte mit scripts\build.ps1 bauen."
+#endif
+#if DecodeVer(Ver, 3) != InnoVersionRequired
+  #pragma message "Inno-Setup-Version " + DecodeVer(Ver, 3) + ", festgelegt ist " + InnoVersionRequired
+  #error Falsche Inno-Setup-Version (siehe Meldung oben). scripts\install-build-tools.ps1 ausfuehren.
+#endif
 
 [Setup]
 ; Stabile Identitaet: NIE aendern, sonst werden Upgrades nicht mehr erkannt.
@@ -466,7 +476,9 @@ begin
     Err := CheckInstallDir(WizardDirValue);
     if Err <> '' then
     begin
-      MsgBox(Err, mbError, MB_OK);
+      { Suppressible: bei /SUPPRESSMSGBOXES (stille Installation) darf kein
+        Fenster auf eine Eingabe warten. }
+      SuppressibleMsgBox(Err, mbError, MB_OK, IDOK);
       Result := False;
     end;
   end;

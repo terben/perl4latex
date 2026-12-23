@@ -95,6 +95,13 @@ powershell -ExecutionPolicy Bypass -File scripts\install-build-tools.ps1
 `-ExecutionPolicy Bypass` gilt nur für diesen einen Aufruf und ändert keine
 Systemeinstellung.
 
+`build.ps1` kompiliert nur mit genau der festgelegten Inno-Setup-Version. Ist
+eine andere installiert (z. B. Inno Setup 6 auf GitHub-Runnern), bricht der
+Build mit „Falsche Inno-Setup-Version“ ab. Abhilfe: `install-build-tools.ps1`
+ausführen; es installiert nach `%LOCALAPPDATA%\Programs\Inno Setup <Hauptversion>`,
+und dieser Ort wird bevorzugt. Wer bewusst eine neue Inno-Setup-Version
+einsetzt, trägt sie in `config\upstream.json` → `innoSetup` ein (URL, SHA-256).
+
 ## 3. Versionen: drei verschiedene Nummern
 
 | Was | Wo | Beispiel | Wer ändert sie |

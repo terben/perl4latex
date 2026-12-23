@@ -96,8 +96,11 @@ Write-Ok "Laengster relativer Pfad im Installationsordner: $maxRel Zeichen"
 
 # ---------------------------------------------------------------------------
 Write-Step 'Installer kompilieren (Inno Setup)'
-$iscc = Find-Iscc $IsccPath
-Write-Info "ISCC: $iscc"
+# Inno-Setup-Version immer aus config\upstream.json (danach richtet sich
+# install-build-tools.ps1), auch beim Bau mit einer anderen Upstream-Konfiguration.
+$innoVersion = (Get-UpstreamConfig).innoSetup.version
+$iscc = Find-Iscc $IsccPath (Join-Path $env:LOCALAPPDATA ("Programs\Inno Setup {0}\ISCC.exe" -f $innoVersion.Split('.')[0]))
+Write-Info "ISCC: $iscc (festgelegte Version $innoVersion, wird beim Kompilieren geprueft)"
 if (-not (Test-Path -LiteralPath $OutputDir)) { New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null }
 $OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path.TrimEnd('\')
 $exe = Join-Path $OutputDir "$baseName.exe"
@@ -116,7 +119,8 @@ $isccArgs = @(
     "/DStageDir=$stageFull",
     "/DOutputDir=$OutputDir",
     "/DOutputBaseFilename=$baseName",
-    "/DMaxRelPathLen=$maxRel"
+    "/DMaxRelPathLen=$maxRel",
+    "/DInnoVersionRequired=$innoVersion"
 )
 if ($SignToolCommand) {
     $isccArgs += "/Stlperlsign=$SignToolCommand"

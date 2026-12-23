@@ -280,10 +280,14 @@ function ConvertTo-CommandLineArgument([string]$Arg) {
 }
 
 # Sucht den Inno-Setup-Kommandozeilencompiler ISCC.exe.
-function Find-Iscc([string]$Hint) {
+# Reihenfolge: ausdruecklich angegeben, $env:ISCC, Installationsort von
+# install-build-tools.ps1 ($Preferred), PATH, uebliche Ordner. Die Version
+# prueft das .iss-Skript beim Kompilieren (InnoVersionRequired).
+function Find-Iscc([string]$Hint, [string]$Preferred) {
     $candidates = @()
     if ($Hint) { $candidates += $Hint }
     if ($env:ISCC) { $candidates += $env:ISCC }
+    if ($Preferred) { $candidates += $Preferred }
     $cmd = Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cmd) { $candidates += $cmd.Source }
     foreach ($base in @("$env:LOCALAPPDATA\Programs", $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
