@@ -61,6 +61,10 @@ Prompt“ gewählt wurde.
   Ordner wählen (z. B. `C:\TLPerl`).
 * „…existiert bereits und enthält andere Dateien“ → Schutz vor dem
   Überschreiben fremder Dateien. Leeren oder neuen Ordner wählen.
+* Bei einem Upgrade den bisherigen Installationsordner verwenden. Zusätzliche
+  Module oder Lizenzdateien zuerst außerhalb des Installationsordners sichern
+  und verschieben. Fehlt bei einer früheren Testinstallation die Datei
+  `installed-files.txt`, die Testversion vor der Neuinstallation deinstallieren.
 
 ## Windows SmartScreen / Virenscanner
 

@@ -68,7 +68,35 @@ Write-Info "steht in config/upstream.json unter texlive.verification ($($tl.veri
 
 # ---------------------------------------------------------------------------
 Write-Step "3/6 Nur '$($tl.tlperlSubdir)' extrahieren"
+$StageDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($StageDir)
+$stageParent = [IO.DirectoryInfo]$StageDir
+while ($stageParent) {
+    if ($stageParent.Exists -and ($stageParent.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Staging-Pfad enthaelt eine Verknuepfung: $stageParent"
+    }
+    $stageParent = $stageParent.Parent
+}
+$stagePrefix = $StageDir.TrimEnd('\') + '\'
+if ($StageDir -eq $root -or $root.StartsWith($stagePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "Repository oder uebergeordneter Ordner als Staging-Ziel: $StageDir"
+}
+$marker = Join-Path $StageDir '.tlperl-stage'
+if ((Test-Path -LiteralPath $StageDir) -and (Get-ChildItem -LiteralPath $StageDir -Force)) {
+    if (-not [IO.File]::Exists($marker) -or [IO.File]::ReadAllText($marker) -cne $StageDir) {
+        throw "Belegter Ordner ohne passende Staging-Markierung: $StageDir. Bitte ein neues Ziel verwenden."
+    }
+    # PowerShell 5.1 darf beim rekursiven Loeschen keinen Junctions folgen.
+    $pending = New-Object 'Collections.Generic.Stack[string]'
+    $pending.Push($StageDir)
+    while ($pending.Count) {
+        foreach ($item in (Get-ChildItem -LiteralPath $pending.Pop() -Force)) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Verknuepfung im Staging: $item" }
+            if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+        }
+    }
+}
 $StageDir = New-CleanDirectory $StageDir
+[IO.File]::WriteAllText($marker, $StageDir)
 $perlDir = Join-Path $StageDir 'perl'
 $count = Expand-ZipSubtree -ZipPath $archive -SubPath $tl.tlperlSubdir -Destination $perlDir
 Write-Ok "$count Dateien extrahiert nach $perlDir"
@@ -91,7 +119,7 @@ if ($ownDll.Count -ne 1) { throw "Pflichtdatei fehlt: perl\bin\perl5xx.dll (gefu
 # Ergebnis nicht beeinflussen. PATH enthaelt nur den eigenen bin-Ordner und Windows.
 $cleanEnv = @{ PERL5LIB = ''; PERLLIB = ''; PERL5OPT = ''; PERL5DB = ''
                PATH = "$(Join-Path $perlDir 'bin');$env:SystemRoot\System32;$env:SystemRoot" }
-$tempCwd = New-CleanDirectory (Join-Path $WorkDir 'tmp-perlcheck')
+$tempCwd = (New-Item -ItemType Directory -Path (Join-Path $WorkDir ([guid]::NewGuid().ToString())) -Force).FullName
 
 $r = Invoke-Native -FilePath $perlExe -WorkingDirectory $tempCwd -Environment $cleanEnv -Arguments @(
     '-MConfig', '-e', 'print join(qq{\n}, sprintf(q{%vd}, $^V), $Config{archname}, @INC), qq{\n}')

@@ -67,8 +67,12 @@ install-tl.zip  ──(1) fetch-tlperl.ps1──►  work\stage\perl\      (nur 
   Eintrag selbst angelegt hat. Nur dann entfernt die Deinstallation ihn wieder.
 * Beim Upgrade löscht der Installer zuerst `…\TLPerl\perl` und `…\TLPerl\licenses`
   vollständig und kopiert dann die neuen Dateien → keine Reste alter Perl-Versionen.
-  Das ist nur sicher, weil der Installer ausschließlich leere, neue oder
-  eigene Ordner (erkennbar an `TLPerl-Installer.json`) als Ziel akzeptiert.
+  Vorher vergleicht er den Zielordner mit dem registrierten Installationsort
+  und prüft beide Teilbäume gegen die mitinstallierte Liste `installed-files.txt`.
+  Zusätzliche Dateien und Ordner sowie Verknüpfungen in diesen Bäumen verhindern
+  das Upgrade. Eigene Ergänzungen zuerst sichern. Bei Entwicklungsinstallationen
+  ohne Dateiliste die alte Version über die Windows-Einstellungen deinstallieren.
+  Lokal geänderte Inhalte unter bekannten Paketdateinamen werden beim Upgrade ersetzt.
 * **Beschaffung** (`update-upstream.ps1`, nur für Sie) und **Release-Build**
   (`build.ps1`, auch in CI) sind getrennt: Der Build verwendet ausschließlich die
   festgelegten Werte und bricht bei jeder Abweichung ab.
@@ -183,13 +187,13 @@ Das Skript
 1. lädt die Datei von allen angegebenen Mirrors und verlangt, dass alle Kopien
    bitidentisch sind,
 2. berechnet SHA-256 und Größe,
-3. ermittelt Schnappschuss-Datum, TeX-Live-Jahr, Perl-Version, Architektur und
-   Dateianzahl von `tlpkg/tlperl`,
-4. prüft die Authentizität:
+3. prüft die Authentizität:
    * **direkt**, wenn neben der Datei `install-tl.zip.sha512` und
      `install-tl.zip.sha512.asc` liegen (bei `tlnet-final`), oder
    * **indirekt**: der Inhalt von `tlpkg/tlperl` muss dateiweise identisch sein
      mit dem im aktuellen, GPG-signierten `tlnet`-Installer,
+4. ermittelt Schnappschuss-Datum, TeX-Live-Jahr, Perl-Version, Architektur und
+   Dateianzahl von `tlpkg/tlperl`,
 5. zeigt die neuen Werte für `config\upstream.json` an.
 
 Erst wenn alles passt, mit `-Write` die Konfiguration schreiben (gleicher Aufruf
@@ -198,9 +202,9 @@ Schreiben.
 
 **Wenn die indirekte Prüfung fehlschlägt** (TeX Live hat TLPerl nach dem
 Schnappschuss aktualisiert): entweder warten, bis `tlnet-final` verfügbar ist,
-oder beim TL-Release-Schnappschuss des Folgejahres bleiben. `-AllowUnverified`
-nur im Notfall – das Ergebnis wird in der Konfiguration als „NICHT verifiziert“
-vermerkt und muss in den Release-Notes erwähnt werden.
+oder beim TL-Release-Schnappschuss des Folgejahres bleiben. Das Wartungswerkzeug
+startet Perl erst nach erfolgreicher Prüfung. Das gilt auch für `-CheckOnly`.
+Ein fehlender Schlüsselprüfer oder eine ungültige Referenz beendet den Lauf.
 
 **Der TeX-Live-Schlüssel:** liegt in `config\texlive-signing-key.asc`, der
 erwartete Fingerabdruck in `config\upstream.json` → `texliveSigningKey`.
@@ -242,7 +246,16 @@ Nützliche Optionen:
   `.iss`, **nicht** für Releases).
 * `-VersionOverride 0.9.0` – andere Installer-Version (nur Tests).
 * `-UpstreamConfig <Datei>` – andere Upstream-Konfiguration (nur Tests).
+* `-StageDir <Ordner>` – neuer, leerer oder bereits vom Build markierter
+  Arbeitsordner. Die Markierung bindet ihn an seinen absoluten Pfad. Einen
+  alten Staging-Ordner ohne Markierung zuerst umbenennen oder ein neues Ziel wählen.
+  Beim Test eines solchen Builds denselben Ordner an `test.ps1 -StageDir` übergeben.
 * `-SignToolCommand '…'` – signieren (Abschnitt 14).
+
+Der Installer liefert Exitcode 10, wenn nach dem Kopieren der Perl-Selbsttest
+oder das Schreiben des Benutzer-PATH fehlschlägt. Die Dateien bleiben installiert
+und können regulär deinstalliert werden. Bei fehlgeschlagenem Selbsttest fügt
+das Setup keinen PATH-Eintrag hinzu.
 
 Hinweis zur Reproduzierbarkeit: Die **Eingaben** sind vollständig festgelegt
 (Archiv-SHA-256, Inno-Setup-Version + SHA-256). Die erzeugte `.exe` ist nicht

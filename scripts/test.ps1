@@ -58,6 +58,7 @@
 param(
     [string]$Installer,
     [string]$PreviousInstaller,
+    [string]$StageDir,
     [string]$OtherPerlDir,
     [switch]$DefaultInstallDir,
     [switch]$SkipLatex,
@@ -81,7 +82,8 @@ $uninstallKeyPath = "Software\Microsoft\Windows\CurrentVersion\Uninstall\{$guid}
 $stateKeyPath = 'Software\TLPerl\Installer'
 $testsDir = Join-Path $root 'work\tests'
 $resultsDir = Join-Path $root 'work\test-results'
-$stageDir = Join-Path $root 'work\stage'
+if (-not $StageDir) { $StageDir = Join-Path $root 'work\stage' }
+$StageDir = [IO.Path]::GetFullPath($StageDir)
 New-Item -ItemType Directory -Force -Path $testsDir, $resultsDir | Out-Null
 
 # ===========================================================================
@@ -255,7 +257,7 @@ function Invoke-Uninstaller([string]$Tag) {
 
 # Vergleicht den installierten Ordner mit dem Staging-Verzeichnis (Dateiliste + SHA-256).
 function Compare-InstalledTree([string]$AppDir) {
-    if (-not (Test-Path -LiteralPath (Join-Path $stageDir 'TLPerl-Installer.json'))) { return 'Staging fehlt - Vergleich nicht moeglich' }
+    if (-not (Test-Path -LiteralPath (Join-Path $stageDir 'TLPerl-Installer.json'))) { throw 'Staging fehlt - Vergleich nicht moeglich' }
     $diffs = @()
     foreach ($sub in @('perl', 'licenses')) {
         $a = Join-Path $stageDir $sub
@@ -382,6 +384,16 @@ if ($Suite -contains 'Fetch') {
             $z = [IO.Compression.ZipFile]::Open($Target, 'Update')
             try { & $Edit $z } finally { $z.Dispose() }
         }
+
+        Test-Case 'F0' 'Belegtes Staging-Ziel' 'fremde Datei bleibt erhalten' {
+            $dir = New-Item -ItemType Directory -Path (Join-Path $fdir 'stage')
+            $note = Join-Path $dir.FullName 'Notiz.txt'
+            Set-Content -LiteralPath $note -Value 'behalten'
+            $r = Invoke-Fetch @('-ArchivePath', $goodArchive)
+            Assert-True ($r.ExitCode -ne 0 -and $r.Flat -match 'Staging-Markierung') $r.Output
+            Assert-True ((Get-Content -LiteralPath $note) -eq 'behalten') 'Notiz verloren'
+            Remove-Item -LiteralPath $note
+        } | Out-Null
 
         Test-Case 'F1' 'Beschaedigtes Archiv (1 Byte veraendert)' 'Abbruch wegen SHA-256' {
             $bad = Join-Path $fdir 'beschaedigt.zip'
@@ -524,6 +536,10 @@ if ($Suite -contains 'Install') {
             Assert-True ($r.ExitCode -ne 0) 'Installation wurde nicht verweigert'
             Assert-True (Test-Path -LiteralPath (Join-Path $d 'perl\wichtig.txt')) 'fremde Datei geloescht!'
             Assert-True (-not (Test-Path -LiteralPath (Join-Path $d 'perl\bin'))) 'Dateien wurden trotzdem installiert'
+            Set-Content -LiteralPath (Join-Path $d 'TLPerl-Installer.json') -Value '{}'
+            $r = Invoke-Installer $Installer $d 'foreign-marker'
+            Assert-True ($r.ExitCode -ne 0) 'Fremder Ordner allein anhand der Markerdatei akzeptiert'
+            Assert-True (Test-Path -LiteralPath (Join-Path $d 'perl\wichtig.txt')) 'fremde Datei geloescht!'
             "Exit-Code $($r.ExitCode), fremde Datei erhalten"
         } | Out-Null
         Test-Case 'I3' 'Zielordner mit Semikolon (PATH-Trennzeichen)' 'Installation verweigert' {
@@ -574,9 +590,12 @@ if ($Suite -contains 'Install') {
         Test-Case 'I8' 'perl -v in neuem Prozess (PATH aus Registry)' "perl.exe aus $binDir, Version $expectedPerl" {
             $r = Invoke-WithFreshPath 'perl.exe' @('-v')
             Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $($r.Output)"
-            Assert-True ($r.Output -match [regex]::Escape("(v$expectedPerl)")) "Ausgabe: $($r.Output)"
-            if (-not $perlBefore) { Assert-True ($r.Exe -eq (Join-Path $binDir 'perl.exe')) "gefundenes perl.exe: $($r.Exe)" }
-            "$($r.Exe): v$expectedPerl"
+            $installed = Join-Path $binDir 'perl.exe'
+            $first = if ($perlBefore) { $perlBefore } else { $installed }
+            Assert-True ($r.Exe -eq $first) "gefundenes perl.exe: $($r.Exe)"
+            $v = Invoke-Native -FilePath $installed -Arguments @('-v')
+            Assert-True ($v.ExitCode -eq 0 -and $v.Output -match [regex]::Escape("(v$expectedPerl)")) $v.Output
+            "PATH: $first, TLPerl: v$expectedPerl"
         } | Out-Null
 
         Test-Case 'I9' 'Von Latexmk benoetigte Perl-Module ladbar' 'alle Module aus config\required-perl-modules.txt' {
@@ -677,16 +696,17 @@ if ($Suite -contains 'Install') {
         # ------------------------------------------------------------------
         Write-Step 'Wiederholte Installation und Entfernen veralteter Dateien'
         Test-Case 'U1' 'Wiederholte Installation derselben Version' 'Exit-Code 0, kein doppelter PATH-Eintrag, ein Deinstallationseintrag' {
-            # Veraltete Dateien simulieren (wie nach einem Perl-Versionswechsel)
-            Set-Content -LiteralPath (Join-Path $appDir 'perl\lib\TLPerlVeraltetesModul.pm') -Value '1;'
-            Set-Content -LiteralPath (Join-Path $binDir 'perl540.dll') -Value 'alt'
+            $extra = Join-Path $appDir 'perl\lib\EigenesModul.pm'
+            Set-Content -LiteralPath $extra -Value '1;'
+            $blocked = Invoke-Installer $Installer $installDirArg 'unknown-module'
+            Assert-True ($blocked.ExitCode -ne 0) 'Fremdes Modul akzeptiert'
+            Assert-True ((Get-Content -LiteralPath $extra) -eq '1;') 'Fremdes Modul verloren'
+            Remove-Item -LiteralPath $extra
             $r = Invoke-Installer $Installer $installDirArg 'reinstall'
             Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
             Assert-True ((Get-PathEntryCount (Get-UserPathRaw).Value $binDir) -eq 1) 'PATH-Eintrag doppelt oder fehlend'
             Assert-True ((Get-UserPathRaw).Value -ceq "$($baseline.Value);$binDir") 'PATH veraendert'
-            Assert-True (-not (Test-Path -LiteralPath (Join-Path $binDir 'perl540.dll'))) 'veraltete DLL nicht entfernt'
-            Assert-True (-not (Test-Path -LiteralPath (Join-Path $appDir 'perl\lib\TLPerlVeraltetesModul.pm'))) 'veraltetes Modul nicht entfernt'
-            'ok; veraltete Dateien entfernt'
+            'Fremdes Modul geschuetzt, Wiederholung erfolgreich'
         } | Out-Null
         Test-Case 'U2' 'Nach Wiederholung: Dateien entsprechen exakt dem Build' 'identisch' { Compare-InstalledTree $appDir } | Out-Null
 
@@ -699,8 +719,8 @@ if ($Suite -contains 'Install') {
                 Assert-True $u.Finished 'Deinstallation vor dem Upgrade-Test nicht abgeschlossen'
                 $r = Invoke-Installer (Resolve-Path -LiteralPath $PreviousInstaller).Path $installDirArg 'old'
                 Assert-True ($r.ExitCode -eq 0) "alte Version: Exit-Code $($r.ExitCode)"
-                $v = Invoke-WithFreshPath 'perl.exe' @('-e', 'printf q{%vd}, $^V')
-                Assert-True ($v.StdOut.Trim() -eq $prevPerl -or $perlBefore) "alte Version meldet $($v.StdOut)"
+                $v = Invoke-Native -FilePath (Join-Path $binDir 'perl.exe') -Arguments @('-e', 'printf q{%vd}, $^V')
+                Assert-True ($v.StdOut.Trim() -eq $prevPerl) "alte Version meldet $($v.StdOut)"
                 $oldEntry = Get-UninstallEntry
                 $r = Invoke-Installer $Installer $installDirArg 'upgrade'
                 Assert-True ($r.ExitCode -eq 0) "Upgrade: Exit-Code $($r.ExitCode)"
@@ -733,6 +753,16 @@ if ($Suite -contains 'Install') {
         # Anderes Perl VOR allen Eintraegen in den Benutzer-PATH (wie es z. B. ein
         # anderes Installationsprogramm tun koennte).
         $cur = Get-UserPathRaw
+        Test-Case 'P2' 'Anderes Perl hinter TLPerl' 'kein Vorranghinweis fuer das spaetere Perl' {
+            $later = New-Item -ItemType Directory -Path (Join-Path $testRoot 'Later Perl')
+            $probe = Join-Path $later.FullName 'perl.exe'
+            Copy-Item -LiteralPath (Join-Path $otherBin 'perl.exe') -Destination $probe
+            $tail = [pscustomobject]@{ Value = "$($cur.Value);$($later.FullName)"; Kind = $cur.Kind }
+            Set-UserPathRaw $tail
+            $r = Invoke-Installer $Installer $installDirArg 'otherperl-later'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
+            Assert-True ($r.LogText -notmatch [regex]::Escape($probe)) 'spaeteres Perl als vorrangig gemeldet'
+        } | Out-Null
         $withOther = [pscustomobject]@{ Value = "$otherBin;$($cur.Value)"; Kind = $cur.Kind }
         Set-UserPathRaw $withOther
 
@@ -743,7 +773,9 @@ if ($Suite -contains 'Install') {
             Assert-True ((Get-UserPathRaw).Value -ceq $withOther.Value) 'PATH wurde veraendert'
             Assert-True ((Get-TreeFingerprint $otherTreeDir) -eq $otherFingerprint) 'Dateien des anderen Perl wurden veraendert'
             $found = Resolve-InPath 'perl.exe' (Get-FreshPath)
-            Assert-True ($found -ieq (Join-Path $otherBin 'perl.exe')) "vorrangiges perl.exe: $found"
+            $first = Resolve-InPath 'perl.exe' ([Environment]::GetEnvironmentVariable('Path', 'Machine'))
+            if (-not $first) { $first = Join-Path $otherBin 'perl.exe' }
+            Assert-True ($found -ieq $first) "vorrangiges perl.exe: $found, erwartet: $first"
             'erkannt, nicht veraendert, bleibt vorrangig (dokumentiertes Verhalten)'
         } | Out-Null
 
@@ -804,6 +836,32 @@ if ($Suite -contains 'Install') {
             Assert-True $u.Finished 'Deinstallation nicht abgeschlossen'
             Assert-True (Test-PathRawEqual (Get-UserPathRaw) $semi) "PATH ist $(Format-PathRaw (Get-UserPathRaw))"
             'ok'
+        } | Out-Null
+        Test-Case 'D8' 'REG_SZ und spaeter hinzugefuegter Alias' 'Typ und Alias bleiben erhalten' {
+            $literal = [pscustomobject]@{ Value = 'C:\%TEMP%'; Kind = 'String' }
+            Set-UserPathRaw $literal
+            $r = Invoke-Installer $Installer $installDirArg 'literal'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
+            $current = Get-UserPathRaw
+            Assert-True ($current.Kind -eq 'String') 'Registry-Typ geaendert'
+            $aliasPath = "$binDir\"
+            Set-UserPathRaw ([pscustomobject]@{ Value = "$($current.Value);$aliasPath"; Kind = 'String' })
+            $u = Invoke-Uninstaller 'literal'
+            Assert-True $u.Finished 'Deinstallation nicht abgeschlossen'
+            $expected = [pscustomobject]@{ Value = "$($literal.Value);$aliasPath"; Kind = 'String' }
+            Assert-True (Test-PathRawEqual (Get-UserPathRaw) $expected) 'Alias oder Typ verloren'
+        } | Out-Null
+        Test-Case 'D9' 'Fehler im Selbsttest' 'Exit-Code 10, PATH bleibt erhalten' {
+            Set-UserPathRaw $baseline
+            $saved = $env:PERL5OPT
+            try {
+                $env:PERL5OPT = '-MTLPerlMissingTestModule'
+                $r = Invoke-Installer $Installer $installDirArg 'failed-self-test'
+            } finally { $env:PERL5OPT = $saved }
+            Assert-True ($r.ExitCode -eq 10) "Exit-Code $($r.ExitCode)"
+            Assert-True (Test-PathRawEqual (Get-UserPathRaw) $baseline) 'PATH geaendert'
+            $u = Invoke-Uninstaller 'failed-self-test'
+            Assert-True $u.Finished 'Deinstallation nicht abgeschlossen'
         } | Out-Null
         Test-Case 'D7' 'Benutzer hat (noch) keinen PATH-Wert' 'Wert wird angelegt und bei Deinstallation wieder entfernt' {
             Set-UserPathRaw $null

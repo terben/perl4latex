@@ -65,6 +65,10 @@ Perl/TLPerl und die übrigen weiterverteilten Komponenten** – siehe
 Dieses Projekt ist mit Unterstützung von **Claude** (Modell Claude Opus 5.5 von
 Anthropic, eingesetzt über Claude Code) entstanden.
 
+OpenAI Codex hat anschließend ein Code-Review durchgeführt und die daraus
+entstandenen Änderungen an Build, Installer und Regressionstests umgesetzt.
+Die Ergebnisse stehen im [Testbericht](docs/TESTREPORT.md).
+
 **Beitrag von Claude:**
 
 - Recherche zu TLPerl, Upstream-Quellen, Plattformen und Lizenzen

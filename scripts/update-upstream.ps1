@@ -18,10 +18,10 @@
          von allen angegebenen Mirrors; alle Kopien muessen identisch sein.
          Liegen neben dem Kandidaten .sha512/.sha512.asc (z. B. tlnet-final),
          wird der Kandidat direkt signaturgeprueft.
-      3. Kandidat untersuchen: Wurzelordner/Schnappschuss, TeX-Live-Version,
-         Perl-Version, Architektur, Dateianzahl in tlpkg/tlperl.
-      4. Authentizitaet: tlpkg/tlperl des Kandidaten muss dateiweise (SHA-256)
+      3. Authentizitaet: tlpkg/tlperl des Kandidaten muss dateiweise (SHA-256)
          identisch mit dem signaturgeprueften Archiv sein (direkt oder Referenz).
+      4. Verifizierten Kandidaten untersuchen: Wurzelordner/Schnappschuss,
+         TeX-Live-Version, Perl-Version, Architektur, Dateianzahl in tlpkg/tlperl.
       5. Ergebnis anzeigen; mit -Write wird config\upstream.json aktualisiert.
 
 .PARAMETER CheckOnly
@@ -39,10 +39,6 @@
 .PARAMETER Write
     config\upstream.json aktualisieren (nur wenn die Authentizitaet bestaetigt wurde).
 
-.PARAMETER AllowUnverified
-    Notfalloption: auch ohne bestaetigte Authentizitaet schreiben. Das Ergebnis
-    wird in der Konfiguration ausdruecklich als "NICHT verifiziert" vermerkt.
-
 .EXAMPLE
     # Gibt es eine neue Perl-Version in TeX Live?
     powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -CheckOnly
@@ -59,7 +55,6 @@ param(
     [string]$Url,
     [string[]]$MirrorUrls = @(),
     [switch]$Write,
-    [switch]$AllowUnverified,
     [string]$GpgvPath
 )
 
@@ -109,6 +104,7 @@ function Test-TeXLiveSignature([string]$Dir, [string]$Sha512Name, [string]$AscNa
     $r = Invoke-Native -FilePath $gpgv -WorkingDirectory $Dir -Arguments @('--status-fd', '1', '--keyring', './texlive-key.gpg', $AscName, $Sha512Name)
     $expectedFpr = $cfg.texliveSigningKey.fingerprint.ToUpperInvariant()
     $valid = $r.StdOut -split "`r?`n" | Where-Object { $_ -match '^\[GNUPG:\] VALIDSIG ' }
+    if ($r.ExitCode -ne 0) { Write-Warning $r.Output; return $false }
     foreach ($v in $valid) {
         $primary = ($v.Trim() -split '\s+')[-1].ToUpperInvariant()
         if ($primary -eq $expectedFpr) { Write-Ok "GPG-Signatur gueltig (Primaerschluessel $expectedFpr)"; return $true }
@@ -166,7 +162,7 @@ Write-Step '1. Referenz: aktueller TeX-Live-Netzwerkinstaller (GPG-signiert)'
 $refBase = $cfg.texliveSigningKey.referenceMirror.TrimEnd('/')
 Write-Info "Mirror: $refBase  (fester Mirror, damit Datei, .sha512 und .asc zusammenpassen)"
 $ref = Get-SignedArchive "$refBase/install-tl.zip" (Join-Path $work 'reference')
-if (-not $ref.Verified) { Write-Warning "Referenzarchiv nicht verifiziert: $($ref.Note)" }
+if (-not $ref.Verified) { throw "Referenzarchiv nicht verifiziert: $($ref.Note)" }
 $refInfo = Get-ArchiveInfo $ref.Zip (Join-Path $work 'reference')
 Write-Info "Referenz: TeX Live $($refInfo.Release), $($refInfo.RootName), Perl $($refInfo.PerlVersion) ($($refInfo.Archname))"
 
@@ -210,11 +206,7 @@ try {
     $direct = Get-SignedArchive $urls[0] (Join-Path $work 'candidate-direct') $candidate
 } catch { $direct = $null }
 
-Write-Step '3. Kandidat untersuchen'
-$info = Get-ArchiveInfo $candidate $candDir
-$info | Format-List | Out-String | Write-Host
-
-Write-Step '4. Authentizitaet pruefen'
+Write-Step '3. Authentizitaet pruefen'
 $verifiedBy = $null
 if ($direct -and $direct.Verified) {
     $verifiedBy = "Direkt: $($urls[0]).sha512.asc (GPG-Signatur des TeX-Live-Schluessels $($cfg.texliveSigningKey.fingerprint)) und SHA-512"
@@ -229,7 +221,11 @@ if ($direct -and $direct.Verified) {
         Write-Warning 'Das ist normal, wenn TeX Live TLPerl seit dem Schnappschuss aktualisiert hat. Dann einen Kandidaten waehlen, der dem aktuellen Stand entspricht, oder auf tlnet-final warten.'
     }
 }
-if ($verifiedBy) { Write-Ok $verifiedBy } else { Write-Warning 'Authentizitaet NICHT bestaetigt.' }
+if (-not $verifiedBy) { throw 'Authentizitaet des Kandidaten nicht bestaetigt.' }
+Write-Ok $verifiedBy
+Write-Step '4. Verifizierten Kandidaten untersuchen'
+$info = Get-ArchiveInfo $candidate $candDir
+$info | Format-List | Out-String | Write-Host
 
 # ===========================================================================
 $newTexlive = [ordered]@{
@@ -245,7 +241,7 @@ $newTexlive = [ordered]@{
     expectedPerlVersion = $info.PerlVersion
     expectedArchname    = $info.Archname
     verification        = [ordered]@{
-        method           = $(if ($verifiedBy) { $verifiedBy } else { 'NICHT verifiziert - nur SHA-256 beim ersten Download festgehalten (Trust on first use)' })
+        method           = $verifiedBy
         referenceArchive = "$refBase/install-tl.zip ($($refInfo.RootName))"
         verifiedOn       = (Get-Date -Format 'yyyy-MM-dd')
     }
@@ -258,9 +254,6 @@ if (-not $Write) {
     Write-Info ''
     Write-Info 'Nichts geschrieben. Mit -Write wird config\upstream.json aktualisiert.'
     return
-}
-if (-not $verifiedBy -and -not $AllowUnverified) {
-    throw 'Authentizitaet nicht bestaetigt - config\upstream.json wird NICHT geaendert. (Notfalls -AllowUnverified, siehe docs/MAINTENANCE.md.)'
 }
 $json = Read-JsonFile $configPath
 $json.texlive = [pscustomobject]$newTexlive

@@ -38,7 +38,11 @@ if (-not (($userPath -split ';') | Where-Object { $_.TrimEnd('\') -ieq $bin })) 
     throw "MiKTeX-Setup hat $bin nicht in den Benutzer-PATH eingetragen (Benutzer-PATH: $userPath)."
 }
 & (Join-Path $bin 'initexmf.exe') --set-config-value='[MPM]AutoInstall=1'
+if ($LASTEXITCODE -ne 0) { throw "MiKTeX (--set-config-value=[MPM]AutoInstall=1): Exit-Code $LASTEXITCODE" }
 & (Join-Path $bin 'miktex.exe') packages update-package-database
+if ($LASTEXITCODE -ne 0) { throw "MiKTeX (packages update-package-database): Exit-Code $LASTEXITCODE" }
 & (Join-Path $bin 'miktex.exe') packages update
+if ($LASTEXITCODE -ne 0) { throw "MiKTeX (packages update): Exit-Code $LASTEXITCODE" }
 & (Join-Path $bin 'miktex.exe') --version
+if ($LASTEXITCODE -ne 0) { throw "MiKTeX (--version): Exit-Code $LASTEXITCODE" }
 Write-Ok 'MiKTeX bereit.'

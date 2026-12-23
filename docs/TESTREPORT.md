@@ -1,14 +1,39 @@
 # Testbericht
 
 **Stand:** 23.12.2026 · Installer `TLPerl-Setup-1.0.0-perl5.42.0-tl2026-x64.exe`
-(lokaler Build: SHA-256 `04b832b5a9e18cca1430e9f7cea1baae6c789dec2c9060aa9b2ab5c37669942f`;
+(lokaler Build vor dem Review: SHA-256 `04b832b5a9e18cca1430e9f7cea1baae6c789dec2c9060aa9b2ab5c37669942f`;
 CI-Build: siehe Abschnitt 2a. Builds sind nicht bitgenau reproduzierbar.)
 
-> **Freigabestatus: NOCH NICHT produktionsreif freigegeben.** Alle automatisierten
-> Tests sind lokal und in der CI bestanden. Es fehlen aber noch die manuellen
+> **Freigabestatus: NOCH NICHT produktionsreif freigegeben.** Der CI-Lauf
+> in Abschnitt 2a stammt aus der Zeit vor dem Review. Es fehlen noch die manuellen
 > Prüfungen der grafischen Oberfläche und der Integration mit VS Code/LaTeX
 > Workshop sowie ein Test in einer *sauberen* Umgebung (frisch installiertes
 > Windows mit frisch installiertem MiKTeX), siehe Abschnitt 3.
+
+## Review vom 23.12.2026
+
+Auf Windows 10 Pro 22H2 mit Windows PowerShell 5.1, MiKTeX 26.5 und Latexmk
+4.88 bestand der neue Installer **43 von 43 Tests**, ohne übersprungene Fälle.
+Der lokale Bericht heißt `test-report-20261223-071359.md`. SHA-256 der getesteten
+EXE: `6b542e4667e9e8fd5db6272d6301f2116bd8c6d2578e3efb9473e50e63c0077f`.
+
+* Das Setup verweigerte einen fremden Zielordner auch mit kopiertem Markernamen
+  sowie die Neuinstallation über ein zusätzliches Perl-Modul. Das Modul blieb
+  erhalten. Das Upgrade von der mit neuer Dateiliste gebauten Testversion
+  0.9.0 (Perl 5.40.1) auf 1.0.0 (Perl 5.42.0) gelang.
+* Geprüft wurden die Suchreihenfolge mit einer zweiten Perl-Kopie vor und nach
+  TLPerl, der Erhalt eines wörtlichen PATH-Werts vom Typ REG_SZ und eines später
+  ergänzten gleichwertigen Eintrags. Ein erzwungener Selbsttestfehler lieferte
+  Exitcode 10. Der Benutzer-PATH war am Ende exakt wiederhergestellt.
+* Das Fetch-Skript verweigerte ein belegtes, unmarkiertes Staging-Ziel.
+  Alle sieben MiKTeX-/Latexmk-Tests bestanden.
+* Separater Offline-Lauf mit archivierten Signaturdateien: Der festgelegte
+  2026-Schnappschuss bestand den Vergleich mit der signierten Referenz. Bei
+  falschem Fingerabdruck brach `-CheckOnly` vor dem Entpacken der Referenz ab.
+  Ein abweichender Kandidat ohne direkte Signatur wurde vor dem Entpacken abgewiesen.
+
+Für den Review-Stand wurde kein GitHub-Actions-Lauf ausgelöst. Die manuelle
+GUI-Prüfung, der Speichervorgang in VS Code und die saubere Windows-VM sind offen.
 
 ## 1. Testumgebung (tatsächlich ausgeführt)
 

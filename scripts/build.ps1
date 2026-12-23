@@ -91,6 +91,11 @@ $readme = $readme.Replace('@INSTALLER_VERSION@', $version).Replace('@PERL_VERSIO
 
 # Laengster relativer Pfad unterhalb des Installationsordners -> Pfadlaengen-Pruefung im Installer
 $stageFull = (Resolve-Path -LiteralPath $StageDir).Path.TrimEnd('\')
+$payload = foreach ($sub in 'licenses', 'perl') {
+    $sub
+    Get-ChildItem -LiteralPath (Join-Path $stageFull $sub) -Recurse -Force | ForEach-Object { $_.FullName.Substring($stageFull.Length + 1) }
+}
+[IO.File]::WriteAllLines((Join-Path $stageFull 'installed-files.txt'), [string[]]$payload, (New-Object Text.UTF8Encoding $true))
 $maxRel = (Get-ChildItem -LiteralPath $stageFull -Recurse -File | ForEach-Object { $_.FullName.Length - $stageFull.Length - 1 } | Measure-Object -Maximum).Maximum
 Write-Ok "Laengster relativer Pfad im Installationsordner: $maxRel Zeichen"
 

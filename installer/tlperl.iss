@@ -116,10 +116,13 @@ de.SelfTestFailed=TLPerl wurde kopiert, aber der Selbsttest ist fehlgeschlagen: 
 en.PathWriteFailed=The PATH of your user account could not be changed. Please add the following folder manually:%n%n%1
 de.PathWriteFailed=Der PATH Ihres Benutzerkontos konnte nicht geändert werden. Bitte fügen Sie folgenden Ordner manuell hinzu:%n%n%1
 
+en.ErrUpgrade=Back up any additional files and uninstall the previous installation before installing here.%n%n%1
+de.ErrUpgrade=Sichern Sie zusätzlich abgelegte Dateien und deinstallieren Sie die bisherige Installation, bevor Sie hier installieren.%n%n%1
+
 [InstallDelete]
 ; Vor jeder (Neu-)Installation bzw. jedem Upgrade den kompletten Perl-Ordner
 ; entfernen, damit keine Dateien einer aelteren Perl-Version uebrig bleiben.
-; Sicher, weil CheckInstallDir() nur leere, neue oder eigene Ordner zulaesst.
+; CheckInstallDir prueft Installationsort und Inhalt gegen die alte Dateiliste.
 Type: filesandordirs; Name: "{app}\perl"
 Type: filesandordirs; Name: "{app}\licenses"
 
@@ -128,6 +131,8 @@ Source: "{#StageDir}\perl\*"; DestDir: "{app}\perl"; Flags: ignoreversion recurs
 Source: "{#StageDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\TLPerl-Installer.json"; DestDir: "{app}"; Flags: ignoreversion
+
+Source: "{#StageDir}\installed-files.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [UninstallDelete]
 ; Nur leere Ordner entfernen - niemals fremde Dateien.
@@ -145,7 +150,8 @@ const
 var
   OtherPerls: String;    { gefundene fremde perl.exe im PATH, je Zeile eine }
   PerlEnvVars: String;   { gesetzte PERL5LIB/PERLLIB/PERL5OPT }
-  SelfTestOk: Boolean;
+  SeenOwnBin: Boolean;
+  SetupProblem: String;
 
 { ---------------------------------------------------------------------------
   Hilfsfunktionen fuer PATH-Listen
@@ -231,23 +237,24 @@ begin
     end;
 end;
 
-{ Entfernt alle Eintraege, die Dir entsprechen. Alle anderen Eintraege bleiben
+{ Entfernt einen wortgleichen Eintrag. Alle anderen Eintraege bleiben
   zeichengenau (inkl. Reihenfolge und unexpandierter %VARIABLEN%) erhalten. }
 function RemoveFromPathList(const PathValue, Dir: String): String;
 var
   Parts: TArrayOfString;
   I: Integer;
-  First: Boolean;
-  Wanted: String;
+  First, Removed: Boolean;
 begin
   Result := '';
   First := True;
-  Wanted := NormalizeDir(Dir);
+  Removed := False;
   Parts := SplitPathList(PathValue);
   for I := 0 to GetArrayLength(Parts) - 1 do
   begin
-    if (Trim(Parts[I]) <> '') and (NormalizeDir(Parts[I]) = Wanted) then
+    if (not Removed) and (Parts[I] = Dir) then begin
+      Removed := True;
       Continue;
+    end;
     if not First then Result := Result + ';';
     Result := Result + Parts[I];
     First := False;
@@ -275,8 +282,9 @@ function IsDirEmpty(const Dir: String): Boolean;
 var
   FindRec: TFindRec;
 begin
+  Result := False;
+  if not FindFirst(AddBackslash(Dir) + '*', FindRec) then Exit;
   Result := True;
-  if FindFirst(AddBackslash(Dir) + '*', FindRec) then
   try
     repeat
       if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
@@ -290,10 +298,56 @@ begin
   end;
 end;
 
+function Attributes(Path: String): Cardinal;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function KnownTree(const Base, Rel: String; Known: TStringList): Boolean;
+var
+  F: TFindRec;
+  Dir: String;
+  Attr: Cardinal;
+begin
+  Result := False;
+  Dir := AddBackslash(Base) + Rel;
+  if Known.IndexOf(Rel) < 0 then Exit;
+  Attr := Attributes(Dir);
+  if Attr = $FFFFFFFF then Exit;
+  if (Attr and $400) <> 0 then Exit;
+  Result := True;
+  if (Attr and $10) = 0 then Exit;
+  if not FindFirst(AddBackslash(Dir) + '*', F) then begin Result := False; Exit; end;
+  try
+    repeat
+      if (F.Name <> '.') and (F.Name <> '..') then
+        if not KnownTree(Base, Rel + '\' + F.Name, Known) then begin Result := False; Exit; end;
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
+function CanUpgrade(const Dir: String): Boolean;
+var
+  Known: TStringList;
+begin
+  Result := False;
+  if (Attributes(Dir) and $400) <> 0 then Exit;
+  Known := TStringList.Create;
+  try
+    Known.LoadFromFile(AddBackslash(Dir) + 'installed-files.txt');
+    Known.Sorted := True;
+    Result := KnownTree(Dir, 'perl', Known) and KnownTree(Dir, 'licenses', Known);
+  except
+    Result := False;
+  end;
+  Known.Free;
+end;
+
 { Liefert '' wenn der Ordner geeignet ist, sonst eine Fehlermeldung. }
 function CheckInstallDir(const Dir: String): String;
 var
   Limit: Integer;
+  Previous: String;
 begin
   Result := '';
   if (Pos(';', Dir) > 0) or (Pos('%', Dir) > 0) then
@@ -312,9 +366,17 @@ begin
     Result := FmtMessage(CustomMessage('ErrTooLong'), [Dir, IntToStr(Length(Dir)), IntToStr(Limit)]);
     Exit;
   end;
-  if DirExists(Dir) and (not FileExists(AddBackslash(Dir) + MarkerFile)) and (not IsDirEmpty(Dir)) then
+  if RegQueryStringValue(HKCU, StateKey, 'InstallDir', Previous) and (CompareText(Previous, Dir) <> 0) then
   begin
-    Result := FmtMessage(CustomMessage('ErrNotEmpty'), [Dir]);
+    Result := FmtMessage(CustomMessage('ErrUpgrade'), [Dir]);
+    Exit;
+  end;
+  if DirExists(Dir) and (not IsDirEmpty(Dir)) then
+  begin
+    if not FileExists(AddBackslash(Dir) + MarkerFile) then
+      Result := FmtMessage(CustomMessage('ErrNotEmpty'), [Dir])
+    else if (CompareText(Previous, Dir) <> 0) or not CanUpgrade(Dir) then
+      Result := FmtMessage(CustomMessage('ErrUpgrade'), [Dir]);
     Exit;
   end;
 end;
@@ -338,7 +400,8 @@ begin
   for I := 0 to GetArrayLength(Parts) - 1 do
   begin
     if Trim(Parts[I]) = '' then Continue;
-    if NormalizeDir(Parts[I]) = NormalizeDir(OurBinDir()) then Continue;
+    if NormalizeDir(Parts[I]) = NormalizeDir(OurBinDir()) then SeenOwnBin := True;
+    if SeenOwnBin then Exit;
     D := Trim(Parts[I]);
     if (Length(D) >= 2) and (Copy(D, 1, 1) = '"') then D := Copy(D, 2, Length(D) - 2);
     Exe := AddBackslash(ExpandEnvVars(D)) + 'perl.exe';
@@ -351,6 +414,7 @@ procedure DetectExistingPerl();
 var
   Value: String;
 begin
+  SeenOwnBin := False;
   OtherPerls := '';
   PerlEnvVars := '';
   { Reihenfolge wie bei Windows: zuerst System-PATH, dann Benutzer-PATH. }
@@ -375,6 +439,25 @@ end;
   PATH des Benutzers aendern
   --------------------------------------------------------------------------- }
 
+function RegGetValueType(Key: NativeInt; SubKey, Name: String; Flags: Cardinal;
+  var Kind: Cardinal; Data: NativeInt; var Size: Cardinal): Longint;
+  external 'RegGetValueW@advapi32.dll stdcall';
+
+function WriteUserPath(const Value: String): Boolean;
+var
+  Kind, Size: Cardinal;
+  Status: Longint;
+begin
+  Size := 0;
+  Kind := 0;
+  Status := RegGetValueType(-2147483647, UserEnvKey, 'Path', $1000FFFF, Kind, 0, Size);
+  if (Status = 0) and (Kind = 1) then
+    Result := RegWriteStringValue(HKCU, UserEnvKey, 'Path', Value)
+  else if (Status = 2) or ((Status = 0) and (Kind = 2)) then
+    Result := RegWriteExpandStringValue(HKCU, UserEnvKey, 'Path', Value)
+  else Result := False;
+end;
+
 procedure RemoveRecordedPathEntry(const Entry: String);
 var
   OldPath, NewPath: String;
@@ -395,7 +478,7 @@ begin
   end
   else
   begin
-    RegWriteExpandStringValue(HKCU, UserEnvKey, 'Path', NewPath);
+    WriteUserPath(NewPath);
     Log('Eigenen Eintrag aus dem Benutzer-PATH entfernt: ' + Entry);
   end;
 end;
@@ -436,10 +519,11 @@ begin
   else
     NewPath := OldPath + ';' + Dir;
 
-  if not RegWriteExpandStringValue(HKCU, UserEnvKey, 'Path', NewPath) then
+  if not WriteUserPath(NewPath) then
   begin
     Log('FEHLER: Benutzer-PATH konnte nicht geschrieben werden.');
-    SuppressibleMsgBox(FmtMessage(CustomMessage('PathWriteFailed'), [Dir]), mbError, MB_OK, IDOK);
+    SetupProblem := FmtMessage(CustomMessage('PathWriteFailed'), [Dir]);
+    SuppressibleMsgBox(SetupProblem, mbError, MB_OK, IDOK);
     Exit;
   end;
   RegWriteStringValue(HKCU, StateKey, 'PathEntry', Dir);
@@ -507,11 +591,18 @@ begin
   if CurStep = ssPostInstall then
   begin
     DetectExistingPerl();
-    SelfTestOk := RunSelfTest();
-    if not SelfTestOk then
-      SuppressibleMsgBox(CustomMessage('SelfTestFailed'), mbError, MB_OK, IDOK);
-    AddOwnPathEntry();
+    RegWriteStringValue(HKCU, StateKey, 'InstallDir', ExpandConstant('{app}'));
+    if RunSelfTest() then AddOwnPathEntry()
+    else begin
+      SetupProblem := CustomMessage('SelfTestFailed');
+      SuppressibleMsgBox(SetupProblem, mbError, MB_OK, IDOK);
+    end;
   end;
+end;
+
+function GetCustomSetupExitCode(): Integer;
+begin
+  if SetupProblem <> '' then Result := 10 else Result := 0;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -521,7 +612,8 @@ begin
   if CurPageID = wpFinished then
   begin
     Text := CustomMessage('FinishedText');
-    if OtherPerls <> '' then
+    if SetupProblem <> '' then Text := SetupProblem
+    else if OtherPerls <> '' then
       Text := Text + #13#10#13#10 + CustomMessage('FinishedOtherPerl') + #13#10 + Trim(OtherPerls);
     WizardForm.FinishedLabel.Caption := Text;
     WizardForm.FinishedLabel.AdjustHeight();
