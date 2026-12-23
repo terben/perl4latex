@@ -1,6 +1,6 @@
 # Projekt: TLPerl Installer for Windows
 
-## Aktueller Projektstand (Stand: 22.12.2026)
+## Aktueller Projektstand (Stand: 23.12.2026)
 
 Die ursprüngliche Aufgabenbeschreibung steht unverändert ab „Hintergrund“.
 Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fehlt.
@@ -30,12 +30,20 @@ Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fe
   - `scripts/build.ps1` baut den Installer.
   - `scripts/test.ps1` enthält die automatisierten Tests.
   - `scripts/update-upstream.ps1` ist das Wartungswerkzeug für neue Upstream-Versionen.
-  - CI: `.github/workflows/build.yml`.
+  - CI: `.github/workflows/build.yml`. Läuft nur bei Tags `v*` und manuell
+    (`gh workflow run build.yml --ref main`), nicht bei normalen Pushes, um Minuten
+    des privaten Repositorys zu sparen; siehe `docs/MAINTENANCE.md`, Abschnitt 13.
 - Automatisierte Tests lokal ausgeführt (Windows 10 22H2, ohne Adminrechte,
   MiKTeX 26.5, Latexmk 4.88):
   - Testordner mit Umlauten, inkl. echtem Upgrade von 0.9.0/Perl 5.40.1: 39/39 bestanden.
   - Standardordner `%LOCALAPPDATA%\TLPerl`: 27/27 bestanden.
   - Details: `docs/TESTREPORT.md`.
+- CI erfolgreich (23.12.2026, Lauf 51205236629, Commit `54f105a`): 39/39 bestanden
+  auf Windows Server 2025 mit frisch installiertem MiKTeX (Latexmk 4.90) und echtem
+  Strawberry Perl als „anderem Perl“.
+- README enthält den Abschnitt „AI Assistance“. Commits von Claude haben
+  `Claude <noreply@anthropic.com>` als Autor (GitHub-Konto `claude`) und den
+  Projektbetreiber als Committer und Co-Autor.
 - Dokumentation: `docs/INSTALLATION.md`, `TROUBLESHOOTING.md`, `MAINTENANCE.md`
   (mit Release-Checkliste), `TESTREPORT.md`, `README.md`, `CHANGELOG.md`.
 
@@ -58,6 +66,14 @@ Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fe
   `tests/upgrade-baseline/upstream-tl2025.json` gebaut (TL 2025 final, Perl 5.40.1);
   siehe `docs/MAINTENANCE.md`, Abschnitt 9. Danach den aktuellen Installer neu
   bauen, weil der Test gegen `work/stage` vergleicht.
+- GitHub-Runner haben Strawberry Perl, Inno Setup 6 und mehrere `curl.exe`
+  vorinstalliert. Programme deshalb nie ungeprüft aus dem PATH nehmen. Der Build
+  erzwingt die festgelegte Inno-Setup-Version. `fetch-tlperl.ps1` startet Perl mit
+  eingeschränktem PATH.
+- In `[Code]` nur `SuppressibleMsgBox` verwenden: Ein normales `MsgBox` blockiert
+  stille Installationen trotz `/SUPPRESSMSGBOXES`.
+- Ohne Konsole bricht Windows PowerShell die Ausgabe nach 120 Zeichen um, auch
+  mitten im Wort. Tests, die Meldungstexte prüfen, müssen Umbrüche ignorieren.
 
 ### Noch offen bis zum ersten Release (v1.0.0)
 
@@ -72,10 +88,11 @@ Freigabekriterien aus Abschnitt 13, die noch nicht erfüllt sind:
 3. Ende-zu-Ende-Test in sauberer Umgebung (Windows-Sandbox/VM ohne Perl):
    MiKTeX frisch installieren, dann TLPerl, Prüfung, VS Code, Upgrade,
    Deinstallation.
-4. CI: Der Workflow muss einmal erfolgreich durchlaufen. Der erste Lauf
-   startete am 22.12.2026 nach dem ersten Push; sein Ergebnis bitte prüfen. Der Lauf prüft auch echtes
-   Strawberry Perl und frisch installiertes MiKTeX.
-5. Ergebnisse von 1–4 in `docs/TESTREPORT.md` eintragen und Freigabestatus anpassen.
+4. Ergebnisse von 1–3 in `docs/TESTREPORT.md` eintragen und Freigabestatus anpassen.
+5. Vor dem Release-Tag die CI manuell starten. Der Release-Job (Tag → Entwurf)
+   ist noch nie gelaufen.
+
+Die CI-Anforderung ist seit dem 23.12.2026 erfüllt (siehe „Erledigt“).
 
 Vom Projektbetreiber zu entscheiden:
 

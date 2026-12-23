@@ -1,13 +1,14 @@
 # Testbericht
 
-**Stand:** 22.12.2026 · Installer `TLPerl-Setup-1.0.0-perl5.42.0-tl2026-x64.exe`
-(SHA-256 `d0e724ed9f0c0c7b7e9c5331864c8fa35fb337b8dcb8a844a7490a37280854b4`)
+**Stand:** 23.12.2026 · Installer `TLPerl-Setup-1.0.0-perl5.42.0-tl2026-x64.exe`
+(lokaler Build: SHA-256 `04b832b5a9e18cca1430e9f7cea1baae6c789dec2c9060aa9b2ab5c37669942f`;
+CI-Build: siehe Abschnitt 2a. Builds sind nicht bitgenau reproduzierbar.)
 
 > **Freigabestatus: NOCH NICHT produktionsreif freigegeben.** Alle automatisierten
-> Tests sind bestanden. Es fehlen aber noch die manuellen Prüfungen der
-> grafischen Oberfläche und der Integration mit VS Code/LaTeX Workshop, ein Test
-> in einer *sauberen* Umgebung (frisch installiertes Windows mit frisch
-> installiertem MiKTeX) sowie ein Lauf der CI (siehe Abschnitt 3).
+> Tests sind lokal und in der CI bestanden. Es fehlen aber noch die manuellen
+> Prüfungen der grafischen Oberfläche und der Integration mit VS Code/LaTeX
+> Workshop sowie ein Test in einer *sauberen* Umgebung (frisch installiertes
+> Windows mit frisch installiertem MiKTeX), siehe Abschnitt 3.
 
 ## 1. Testumgebung (tatsächlich ausgeführt)
 
@@ -26,8 +27,11 @@
 
 Lauf A: Installation in `…\Testordner mit Leerzeichen äöü ß\TLPerl`, mit
 Upgrade von 0.9.0 (Perl 5.40.1, TL 2025) → **39 bestanden, 0 fehlgeschlagen**.
+Zuletzt am 23.12.2026 zweimal wiederholt, nach den Korrekturen aus der CI
+(Abschnitt 2a): jeweils 39/39.
 Lauf B: Installation in den Standardordner `%LOCALAPPDATA%\TLPerl` →
 **27 bestanden, 0 fehlgeschlagen, 1 übersprungen** (U3: kein älterer Installer übergeben, in Lauf A abgedeckt).
+Lauf B stammt vom 22.12.2026, also vor den Korrekturen aus Abschnitt 2a.
 
 | ID | Testfall | Erwartet | Ergebnis |
 |---|---|---|---|
@@ -81,6 +85,34 @@ Während der Entwicklung gefundene und behobene Fehler (Auszug): fehlendes
 einzelnen URL in `update-upstream.ps1`; verworfene Download-Quellen wurden
 nicht gemeldet.
 
+## 2a. GitHub Actions (CI) – ausgeführt
+
+Lauf [51205236629](https://github.com/terben/tlperl-installer/actions/runs/51205236629)
+am 23.12.2026 auf Commit `54f105a`, manuell gestartet:
+**39 bestanden, 0 fehlgeschlagen, 0 übersprungen** (Dauer knapp 10 Minuten).
+
+| | |
+|---|---|
+| System | Windows Server 2025 Datacenter (10.0.26100), x64, Codepage 1252, Runner `windows-2025` |
+| Benutzerrechte | Administrator (Runner-Vorgabe), deshalb ist I4 „ohne Adminrechte“ hier nur eingeschränkt aussagekräftig; siehe lokaler Lauf |
+| PowerShell | Windows PowerShell 5.1.26100 |
+| MiKTeX | Setup 25.12 (SHA-256 geprüft), frisch installiert und auf 26.5 aktualisiert |
+| Latexmk | **4.90** (lokal: 4.88). Alle LaTeX-Tests bestanden |
+| Perl vorher | keins im PATH. Das vorinstallierte Strawberry Perl wurde aus dem System-PATH entfernt und in P1 als **echtes** anderes Perl verwendet |
+| Inno Setup | 7.1.1 (festgelegte Version, beim Kompilieren geprüft) |
+| Installer-SHA-256 (CI-Build) | `3c7427ac0a700aeb9eeb3f42bb68690abb34860d7cf776eb333a07c6578d9bd6` |
+
+Die ersten drei CI-Läufe am 22.12.2026 scheiterten. Die gefundenen Fehler
+sind behoben, kein Test wurde abgeschwächt:
+
+1. Mehrere `curl.exe` im PATH des Runners → Pfad ungültig. Jetzt wird der erste Treffer verwendet.
+2. Das MiKTeX-Setup ist nicht Authenticode-signiert. Geprüft wird jetzt die auf miktex.org veröffentlichte SHA-256 (`tests/ci/miktex.json`).
+3. Dritter Lauf, abgebrochen nach dem Zeitlimit von 120 Minuten:
+   * Es wurde mit dem vorinstallierten **Inno Setup 6.7.1** gebaut statt mit 7.1.1. Der Build erzwingt jetzt die festgelegte Version.
+   * Die Fehlermeldung bei ungeeignetem Ordner wartete trotz `/SUPPRESSMSGBOXES` auf „OK“ (I1 hing). Sie verwendet jetzt `SuppressibleMsgBox`. Außerdem hat der Test ein Zeitlimit je Setup-Aufruf.
+   * F4: `perl.exe` aus einem Archiv ohne `perl542.dll` lud über den PATH die DLL von Strawberry Perl. Jetzt wird die DLL vor dem Start geprüft, und Perl startet mit eingeschränktem PATH.
+   * F7: Windows PowerShell bricht die Ausgabe nach 120 Zeichen um. Die Meldungsprüfung ignoriert jetzt Zeilenumbrüche.
+
 ## 3. Noch NICHT ausgeführt – vor der Freigabe manuell erledigen
 
 | Test | Warum offen | Wie |
@@ -89,8 +121,7 @@ nicht gemeldet.
 | VS Code + LaTeX Workshop: Speichern → PDF | GUI nicht automatisierbar; nur das LaTeX-Workshop-Kommando wurde nachgestellt (L6) | dito |
 | Saubere Umgebung (Windows-Sandbox/VM ohne Perl, MiKTeX frisch installiert) | Entwicklungsrechner ist nicht „sauber“ | dito |
 | Deinstallation über „Einstellungen → Apps“ (GUI) | still über `unins000.exe` getestet | dito |
-| GitHub-Actions-Workflow | Repository noch nicht auf GitHub; Workflow nicht ausgeführt | Repository anlegen, pushen, Lauf prüfen |
-| Echtes Strawberry Perl | nur simuliert (lokal); in CI vorgesehen (`-OtherPerlDir`) | CI oder `test.ps1 -OtherPerlDir C:\Strawberry\perl\bin` |
+| Release-Job der CI (Tag `v…` → Release-Entwurf) | wird erst beim ersten Tag ausgeführt | beim Release prüfen |
 | Windows 11, ARM64 | nicht verfügbar | Sandbox/VM |
 | Systemweit installiertes MiKTeX (`C:\Program Files\MiKTeX`) | nicht verfügbar | VM |
 | Signierter Installer | kein Zertifikat | `MAINTENANCE.md`, Abschnitt 14 |
