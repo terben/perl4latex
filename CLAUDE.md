@@ -94,6 +94,32 @@ Freigabekriterien aus Abschnitt 13, die noch nicht erfüllt sind:
 
 Die CI-Anforderung ist seit dem 23.12.2026 erfüllt (siehe „Erledigt“).
 
+### Geplant vor dem Release (Entscheidung vom 23.12.2026)
+
+Dieses Repository wird umgebaut und später öffentlich. Es wird **kein**
+zweites Repository angelegt. Ablauf als ein Pull-Request:
+
+1. Branch anlegen, z. B. `english`.
+2. README, Code-Kommentare, Skriptmeldungen und Installer-Texte auf Englisch
+   umstellen. Die deutsche Sprachauswahl im Installer bleibt erhalten.
+3. Anwenderdokus (`INSTALLATION.md`, `TROUBLESHOOTING.md`) aus dem Repository
+   nehmen, z. B. ins Buch oder auf die Buchwebseite. Im README bleibt ein Verweis.
+4. CI manuell laufen lassen, mergen.
+5. Historie auf Geheimnisse prüfen, Repository öffentlich stellen. Dann ggf.
+   die CI-Auslöser wieder auf Push stellen (`MAINTENANCE.md`, 13.3).
+6. Danach erst `v1.0.0` taggen und im Buch auf `…/releases/latest` verlinken.
+
+Noch zu entscheiden:
+- Sprache von `MAINTENANCE.md` und `TESTREPORT.md`. Die Aufgabenbeschreibung
+  verlangt für MAINTENANCE.md Deutsch.
+- Wohin die Anwenderdokus kommen.
+- Ob die E-Mail-Adresse in den Commits öffentlich sichtbar sein soll.
+
+Kleinkram: Die lokalen Branches `backup-before-author-rewrite` und
+`backup-before-split` können gelöscht werden, sobald die Contributors-Anzeige
+auf GitHub `claude` und `terben` zeigt. Die API tut das bereits, die Webseite
+hinkt hinterher.
+
 Vom Projektbetreiber zu entscheiden:
 
 - Copyright-Inhaber in `LICENSE` und `publisher` in `config/project.json`:
