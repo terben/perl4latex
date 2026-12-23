@@ -41,6 +41,12 @@ Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fe
 - CI erfolgreich (23.12.2026, Lauf 51205236629, Commit `54f105a`, nach dem Umschreiben inhaltsgleich `9904c9b`): 39/39 bestanden
   auf Windows Server 2025 mit frisch installiertem MiKTeX (Latexmk 4.90) und echtem
   Strawberry Perl als „anderem Perl“.
+- Code-Review durch OpenAI Codex (Commit `4025c11`) und Nacharbeit durch Claude
+  (`46b9bbf`), 23.12.2026: Upgrades prüfen den Ordner gegen die mitinstallierte
+  `installed-files.txt`, Exitcode 10 bei fehlgeschlagenem Selbsttest/PATH-Schreiben,
+  Staging-Ordner mit Markierung, `update-upstream.ps1` startet Perl erst nach der
+  Echtheitsprüfung (`-AllowUnverified` entfällt). Aktueller Teststand: lokal und CI
+  (Lauf 51289209426) je 45/45; die 39/39 oben gelten für den Stand davor.
 - README enthält den Abschnitt „AI Assistance“. Commits von Claude haben
   `Claude <noreply@anthropic.com>` als Autor (GitHub-Konto `claude`) und den
   Projektbetreiber als Committer und Co-Autor.
@@ -66,6 +72,10 @@ Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fe
   `tests/upgrade-baseline/upstream-tl2025.json` gebaut (TL 2025 final, Perl 5.40.1);
   siehe `docs/MAINTENANCE.md`, Abschnitt 9. Danach den aktuellen Installer neu
   bauen, weil der Test gegen `work/stage` vergleicht.
+- Der Build verweigert ein belegtes `work\stage` ohne `.tlperl-stage` (z. B. aus
+  Builds vor dem Review). Den Ordner dann löschen, er wird neu erzeugt.
+- Installationen ohne `installed-files.txt` (Installer vor dem Review) lassen sich
+  nicht aktualisieren, sondern müssen zuerst deinstalliert werden.
 - GitHub-Runner haben Strawberry Perl, Inno Setup 6 und mehrere `curl.exe`
   vorinstalliert. Programme deshalb nie ungeprüft aus dem PATH nehmen. Der Build
   erzwingt die festgelegte Inno-Setup-Version. `fetch-tlperl.ps1` startet Perl mit

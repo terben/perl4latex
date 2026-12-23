@@ -4,8 +4,9 @@
 (lokaler Build vor dem Review: SHA-256 `04b832b5a9e18cca1430e9f7cea1baae6c789dec2c9060aa9b2ab5c37669942f`;
 CI-Build: siehe Abschnitt 2a. Builds sind nicht bitgenau reproduzierbar.)
 
-> **Freigabestatus: NOCH NICHT produktionsreif freigegeben.** Der CI-Lauf
-> in Abschnitt 2a stammt aus der Zeit vor dem Review. Es fehlen noch die manuellen
+> **Freigabestatus: NOCH NICHT produktionsreif freigegeben.** Alle automatisierten
+> Tests sind lokal und in der CI bestanden, auch für den Stand nach dem Review
+> (nächster Abschnitt). Es fehlen noch die manuellen
 > Prüfungen der grafischen Oberfläche und der Integration mit VS Code/LaTeX
 > Workshop sowie ein Test in einer *sauberen* Umgebung (frisch installiertes
 > Windows mit frisch installiertem MiKTeX), siehe Abschnitt 3.
@@ -32,8 +33,28 @@ EXE: `6b542e4667e9e8fd5db6272d6301f2116bd8c6d2578e3efb9473e50e63c0077f`.
   falschem Fingerabdruck brach `-CheckOnly` vor dem Entpacken der Referenz ab.
   Ein abweichender Kandidat ohne direkte Signatur wurde vor dem Entpacken abgewiesen.
 
-Für den Review-Stand wurde kein GitHub-Actions-Lauf ausgelöst. Die manuelle
+### Nacharbeit zum Review (Commit `46b9bbf`)
+
+Eine zweite Durchsicht fand drei Mängel, die behoben sind: Nach einem abgebrochenen
+Upgrade verweigerte das Setup jeden weiteren Versuch, die Meldung bei zusätzlichen
+Dateien nannte die Datei nicht, und nach einem fehlgeschlagenen Selbsttest fehlte
+der Hinweis, das Setup erneut auszuführen. Neue Tests: U4 (Setup bei fehlendem Ordner
+`perl`), F8 (Staging-Ordner in anderer Groß-/Kleinschreibung). U1 prüft zusätzlich,
+dass die Meldung die Datei nennt und dass veraltete Dateien entfernt werden.
+
+| Lauf (23.12.2026) | Ergebnis |
+|---|---|
+| CI [51289209426](https://github.com/terben/tlperl-installer/actions/runs/51289209426), Windows Server 2025, MiKTeX 26.5, Latexmk 4.90, echtes Strawberry Perl | **45 bestanden, 0 fehlgeschlagen, 0 übersprungen** |
+| Lokal, Windows 10 22H2 ohne Adminrechte, MiKTeX 26.5, Latexmk 4.88, Testordner mit Umlauten, mit Upgrade von 0.9.0; Suiten einzeln gestartet (4 + 9 + 32) | **45 bestanden, 0 fehlgeschlagen, 0 übersprungen** |
+| Lokal, Standardordner `%LOCALAPPDATA%\TLPerl`, nur Suite Install | **31 bestanden, 0 fehlgeschlagen, 1 übersprungen** (U3, im Lauf darüber abgedeckt) |
+
+SHA-256 der getesteten Installer: lokal
+`a95c103a0a736b077aab7f24783724016bf2f63077d0f863854419a6b3c337b3`, CI
+`926332af8e03cd3b0ceb55dccb6359cc888786e23a36f2d969ed1463465a21de`.
+
+Die Meldungstexte wurden nur im Protokoll stiller Läufe geprüft. Die manuelle
 GUI-Prüfung, der Speichervorgang in VS Code und die saubere Windows-VM sind offen.
+Die Abschnitte 2 und 2a beschreiben die Läufe vor dem Review.
 
 ## 1. Testumgebung (tatsächlich ausgeführt)
 
