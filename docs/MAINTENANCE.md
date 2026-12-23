@@ -70,7 +70,8 @@ install-tl.zip  ──(1) fetch-tlperl.ps1──►  work\stage\perl\      (nur 
   Vorher vergleicht er den Zielordner mit dem registrierten Installationsort
   und prüft beide Teilbäume gegen die mitinstallierte Liste `installed-files.txt`.
   Zusätzliche Dateien und Ordner sowie Verknüpfungen in diesen Bäumen verhindern
-  das Upgrade. Eigene Ergänzungen zuerst sichern. Bei Entwicklungsinstallationen
+  das Upgrade; die Meldung nennt den ersten Fund. Fehlt ein Teilbaum ganz (z. B.
+  nach einem abgebrochenen Upgrade), wird er einfach neu installiert. Bei Entwicklungsinstallationen
   ohne Dateiliste die alte Version über die Windows-Einstellungen deinstallieren.
   Lokal geänderte Inhalte unter bekannten Paketdateinamen werden beim Upgrade ersetzt.
 * **Beschaffung** (`update-upstream.ps1`, nur für Sie) und **Release-Build**
@@ -246,9 +247,11 @@ Nützliche Optionen:
   `.iss`, **nicht** für Releases).
 * `-VersionOverride 0.9.0` – andere Installer-Version (nur Tests).
 * `-UpstreamConfig <Datei>` – andere Upstream-Konfiguration (nur Tests).
+* Meldung „Belegter Ordner ohne passende Staging-Markierung“: `work\stage` stammt
+  von einem Build vor dem Review vom 23.12.2026 oder das Repository wurde
+  verschoben. Den Ordner löschen (er wird bei jedem Build neu erzeugt).
 * `-StageDir <Ordner>` – neuer, leerer oder bereits vom Build markierter
-  Arbeitsordner. Die Markierung bindet ihn an seinen absoluten Pfad. Einen
-  alten Staging-Ordner ohne Markierung zuerst umbenennen oder ein neues Ziel wählen.
+  Arbeitsordner. Die Markierung bindet ihn an seinen absoluten Pfad.
   Beim Test eines solchen Builds denselben Ordner an `test.ps1 -StageDir` übergeben.
 * `-SignToolCommand '…'` – signieren (Abschnitt 14).
 

@@ -61,18 +61,25 @@ Prompt“ gewählt wurde.
   Ordner wählen (z. B. `C:\TLPerl`).
 * „…existiert bereits und enthält andere Dateien“ → Schutz vor dem
   Überschreiben fremder Dateien. Leeren oder neuen Ordner wählen.
-* Bei einem Upgrade den bisherigen Installationsordner verwenden. Zusätzliche
-  Module oder Lizenzdateien zuerst außerhalb des Installationsordners sichern
-  und verschieben. Fehlt bei einer früheren Testinstallation die Datei
-  `installed-files.txt`, die Testversion vor der Neuinstallation deinstallieren.
+* „…enthält eine Datei oder einen Ordner, der nicht zu TLPerl gehört“ → Die
+  genannte Datei würde beim Aktualisieren gelöscht. Verschieben Sie sie an einen
+  Ort außerhalb des TLPerl-Ordners und starten Sie das Setup erneut.
+* „TLPerl ist bereits in einem anderen Ordner installiert“ → den genannten Ordner
+  wählen oder TLPerl zuerst über **Einstellungen → Apps** deinstallieren.
+* „…enthält eine TLPerl-Installation, die das Setup nicht aktualisieren kann“ →
+  TLPerl zuerst über **Einstellungen → Apps** deinstallieren, übrig gebliebene
+  Dateien aus dem Ordner verschieben, Setup erneut starten.
 
 ## Windows SmartScreen / Virenscanner
 
 * SmartScreen warnt bei unsignierten, selten heruntergeladenen Programmen.
   „Weitere Informationen → Trotzdem ausführen“, nachdem Sie die Herkunft geprüft
   haben (siehe [INSTALLATION.md](INSTALLATION.md)).
-* Meldet der Installer am Ende „Selbsttest fehlgeschlagen“, hat oft ein
-  Virenscanner `perl.exe` blockiert. In dessen Quarantäne nachsehen.
+* Meldet der Installer am Ende, dass der Selbsttest fehlgeschlagen ist, hat oft
+  ein Virenscanner `perl.exe` blockiert (in dessen Quarantäne nachsehen), oder
+  `PERL5LIB` bzw. `PERL5OPT` ist gesetzt (siehe „Can't locate …“ oben).
+  **Beheben Sie die Ursache und führen Sie den Installer danach erneut aus.**
+  Bei einer Erstinstallation steht TLPerl bis dahin nicht im PATH.
 
 ## Latexmk läuft, aber Biber fehlt
 

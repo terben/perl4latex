@@ -111,13 +111,17 @@ en.FinishedText=TLPerl has been installed successfully.%n%nIMPORTANT: Close Visu
 de.FinishedText=TLPerl wurde erfolgreich installiert.%n%nWICHTIG: Beenden Sie Visual Studio Code vollständig (alle Fenster) und starten Sie es neu. Schließen Sie auch geöffnete Eingabeaufforderungen und PowerShell-Fenster. Nur neu gestartete Programme finden Perl.%n%nZur Kontrolle in einem neuen PowerShell-Fenster eingeben:%n    perl -v%n    latexmk -v
 en.FinishedOtherPerl=Another Perl installation comes first in the PATH and will be used by Latexmk:
 de.FinishedOtherPerl=Eine andere Perl-Installation steht im PATH vor TLPerl und wird von Latexmk verwendet:
-en.SelfTestFailed=TLPerl was copied, but the self-test failed: perl.exe could not be started or could not load its modules.%n%nPossible causes: security software blocked the program, or the environment variable PERL5LIB points to another Perl installation.%n%nSee "Troubleshooting" in the documentation.
-de.SelfTestFailed=TLPerl wurde kopiert, aber der Selbsttest ist fehlgeschlagen: perl.exe konnte nicht gestartet werden oder seine Module nicht laden.%n%nMögliche Ursachen: Eine Sicherheitssoftware hat das Programm blockiert, oder die Umgebungsvariable PERL5LIB verweist auf eine andere Perl-Installation.%n%nSiehe „Problemlösung“ in der Anleitung.
+en.SelfTestFailed=TLPerl was copied, but the self-test failed: perl.exe could not be started or could not load its modules.%n%nPossible causes: security software blocked the program, or the environment variable PERL5LIB points to another Perl installation.%n%nPlease fix the cause and then run this Setup again. TLPerl is only added to the PATH after a successful self-test.%n%nSee "Troubleshooting" in the documentation.
+de.SelfTestFailed=TLPerl wurde kopiert, aber der Selbsttest ist fehlgeschlagen: perl.exe konnte nicht gestartet werden oder seine Module nicht laden.%n%nMögliche Ursachen: Eine Sicherheitssoftware hat das Programm blockiert, oder die Umgebungsvariable PERL5LIB verweist auf eine andere Perl-Installation.%n%nBitte beheben Sie die Ursache und führen Sie dieses Setup danach erneut aus. Erst nach einem erfolgreichen Selbsttest wird TLPerl in den PATH eingetragen.%n%nSiehe „Problemlösung“ in der Anleitung.
 en.PathWriteFailed=The PATH of your user account could not be changed. Please add the following folder manually:%n%n%1
 de.PathWriteFailed=Der PATH Ihres Benutzerkontos konnte nicht geändert werden. Bitte fügen Sie folgenden Ordner manuell hinzu:%n%n%1
 
-en.ErrUpgrade=Back up any additional files and uninstall the previous installation before installing here.%n%n%1
-de.ErrUpgrade=Sichern Sie zusätzlich abgelegte Dateien und deinstallieren Sie die bisherige Installation, bevor Sie hier installieren.%n%n%1
+en.ErrUpgrade=The folder contains a TLPerl installation that Setup cannot upgrade:%n%n%1%n%nPlease uninstall TLPerl first (Windows Settings > Apps). Then move any files remaining in this folder to another place and start this Setup again.
+de.ErrUpgrade=Der Ordner enthält eine TLPerl-Installation, die das Setup nicht aktualisieren kann:%n%n%1%n%nBitte deinstallieren Sie TLPerl zuerst (Windows-Einstellungen > Apps). Verschieben Sie danach übrig gebliebene Dateien aus diesem Ordner an einen anderen Ort und starten Sie dieses Setup erneut.
+en.ErrOtherDir=TLPerl is already installed in another folder:%n%n%1%n%nPlease choose that folder, or uninstall TLPerl first (Windows Settings > Apps).
+de.ErrOtherDir=TLPerl ist bereits in einem anderen Ordner installiert:%n%n%1%n%nBitte wählen Sie diesen Ordner oder deinstallieren Sie TLPerl zuerst (Windows-Einstellungen > Apps).
+en.ErrExtraFile=The TLPerl folder contains a file or folder that does not belong to TLPerl. It would be deleted during the upgrade:%n%n%1%n%nPlease move it to a place outside the TLPerl folder and start this Setup again. If there are more such files, Setup will report them one after another.
+de.ErrExtraFile=Der TLPerl-Ordner enthält eine Datei oder einen Ordner, der nicht zu TLPerl gehört. Beim Aktualisieren würde er gelöscht:%n%n%1%n%nBitte verschieben Sie ihn an einen Ort außerhalb des TLPerl-Ordners und starten Sie dieses Setup erneut. Gibt es weitere solche Dateien, meldet das Setup sie nacheinander.
 
 [InstallDelete]
 ; Vor jeder (Neu-)Installation bzw. jedem Upgrade den kompletten Perl-Ordner
@@ -127,12 +131,13 @@ Type: filesandordirs; Name: "{app}\perl"
 Type: filesandordirs; Name: "{app}\licenses"
 
 [Files]
+; Dateiliste zuerst: Wird ein Upgrade mittendrin abgebrochen, passt sie bereits
+; zu den neuen Dateien, und das Setup kann einfach erneut ausgefuehrt werden.
+Source: "{#StageDir}\installed-files.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\perl\*"; DestDir: "{app}\perl"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\TLPerl-Installer.json"; DestDir: "{app}"; Flags: ignoreversion
-
-Source: "{#StageDir}\installed-files.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [UninstallDelete]
 ; Nur leere Ordner entfernen - niemals fremde Dateien.
@@ -152,6 +157,7 @@ var
   PerlEnvVars: String;   { gesetzte PERL5LIB/PERLLIB/PERL5OPT }
   SeenOwnBin: Boolean;
   SetupProblem: String;
+  ExtraFile: String;     { erste Datei im Zielordner, die nicht zu TLPerl gehoert }
 
 { ---------------------------------------------------------------------------
   Hilfsfunktionen fuer PATH-Listen
@@ -301,6 +307,8 @@ end;
 function Attributes(Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
 
+{ True, wenn unterhalb von Rel nur Dateien/Ordner aus der Dateiliste liegen.
+  Sonst steht der erste unbekannte Pfad in ExtraFile. }
 function KnownTree(const Base, Rel: String; Known: TStringList): Boolean;
 var
   F: TFindRec;
@@ -309,6 +317,7 @@ var
 begin
   Result := False;
   Dir := AddBackslash(Base) + Rel;
+  ExtraFile := Dir;
   if Known.IndexOf(Rel) < 0 then Exit;
   Attr := Attributes(Dir);
   if Attr = $FFFFFFFF then Exit;
@@ -326,17 +335,29 @@ begin
   end;
 end;
 
+{ Fehlt der Ordner ganz (z. B. nach einem abgebrochenen Upgrade), kann nichts
+  Fremdes geloescht werden. }
+function MissingOrKnown(const Base, Rel: String; Known: TStringList): Boolean;
+var
+  Dir: String;
+begin
+  Dir := AddBackslash(Base) + Rel;
+  Result := (not DirExists(Dir)) and (not FileExists(Dir));
+  if not Result then Result := KnownTree(Base, Rel, Known);
+end;
+
 function CanUpgrade(const Dir: String): Boolean;
 var
   Known: TStringList;
 begin
   Result := False;
+  ExtraFile := '';
   if (Attributes(Dir) and $400) <> 0 then Exit;
   Known := TStringList.Create;
   try
     Known.LoadFromFile(AddBackslash(Dir) + 'installed-files.txt');
     Known.Sorted := True;
-    Result := KnownTree(Dir, 'perl', Known) and KnownTree(Dir, 'licenses', Known);
+    Result := MissingOrKnown(Dir, 'perl', Known) and MissingOrKnown(Dir, 'licenses', Known);
   except
     Result := False;
   end;
@@ -368,15 +389,22 @@ begin
   end;
   if RegQueryStringValue(HKCU, StateKey, 'InstallDir', Previous) and (CompareText(Previous, Dir) <> 0) then
   begin
-    Result := FmtMessage(CustomMessage('ErrUpgrade'), [Dir]);
+    Result := FmtMessage(CustomMessage('ErrOtherDir'), [Previous]);
     Exit;
   end;
   if DirExists(Dir) and (not IsDirEmpty(Dir)) then
   begin
     if not FileExists(AddBackslash(Dir) + MarkerFile) then
       Result := FmtMessage(CustomMessage('ErrNotEmpty'), [Dir])
-    else if (CompareText(Previous, Dir) <> 0) or not CanUpgrade(Dir) then
-      Result := FmtMessage(CustomMessage('ErrUpgrade'), [Dir]);
+    else if CompareText(Previous, Dir) <> 0 then
+      Result := FmtMessage(CustomMessage('ErrUpgrade'), [Dir])
+    else if not CanUpgrade(Dir) then
+    begin
+      if ExtraFile <> '' then
+        Result := FmtMessage(CustomMessage('ErrExtraFile'), [ExtraFile])
+      else
+        Result := FmtMessage(CustomMessage('ErrUpgrade'), [Dir]);
+    end;
     Exit;
   end;
 end;
@@ -478,8 +506,10 @@ begin
   end
   else
   begin
-    WriteUserPath(NewPath);
-    Log('Eigenen Eintrag aus dem Benutzer-PATH entfernt: ' + Entry);
+    if WriteUserPath(NewPath) then
+      Log('Eigenen Eintrag aus dem Benutzer-PATH entfernt: ' + Entry)
+    else
+      Log('FEHLER: Eigener Eintrag konnte nicht aus dem Benutzer-PATH entfernt werden: ' + Entry);
   end;
 end;
 

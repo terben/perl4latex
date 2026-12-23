@@ -55,11 +55,12 @@ Erwartet: `This is perl 5, version 42 …` bzw. `Latexmk, John Collins, … Vers
 
 ## Aktualisieren
 
-Die neue Version des Installers ausführen. Wenn das Setup zusätzliche Dateien in
-`perl` oder `licenses` meldet, diese zuerst außerhalb des Installationsordners
-sichern und aus dem Ordner verschieben. Danach das Setup erneut starten.
-Bei einer frühen Testversion ohne Dateiliste die bisherige Version nach dem
-Sichern über die Windows-Einstellungen deinstallieren.
+Einfach die neue Version des Installers ausführen. Die alte Version wird dabei
+sauber ersetzt.
+
+Nur wenn Sie selbst Dateien in den TLPerl-Ordner gelegt haben, hält das Setup an
+und nennt die betreffende Datei. Verschieben Sie sie an einen anderen Ort und
+starten Sie das Setup erneut.
 
 ## Deinstallieren
 

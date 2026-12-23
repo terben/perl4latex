@@ -360,9 +360,9 @@ if ($Suite -contains 'Fetch') {
         New-CleanDirectory $fdir | Out-Null
 
         # fetch-tlperl.ps1 in einem eigenen PowerShell-Prozess (gleiche Edition wie dieser)
-        function Invoke-Fetch([string[]]$ExtraArgs) {
+        function Invoke-Fetch([string[]]$ExtraArgs, [string]$StageName = 'stage') {
             $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'fetch-tlperl.ps1'),
-                        '-StageDir', (Join-Path $fdir 'stage'), '-WorkDir', (Join-Path $fdir 'work')) + $ExtraArgs
+                        '-StageDir', (Join-Path $fdir $StageName), '-WorkDir', (Join-Path $fdir 'work')) + $ExtraArgs
             $r = Invoke-Native -FilePath (Get-Process -Id $PID).Path -Arguments $psArgs -TimeoutSec 600
             # Windows PowerShell bricht die Ausgabe ohne Konsole nach 120 Zeichen um,
             # auch mitten im Wort (z. B. "SHA" / "-256"). Fuer die Meldungspruefung
@@ -463,6 +463,13 @@ if ($Suite -contains 'Fetch') {
             Assert-True ($r.ExitCode -eq 0) "Fallback fehlgeschlagen: $($r.Output)"
             Assert-True ($r.Flat -match 'falsche SHA-256') 'erste (falsche) Quelle wurde nicht als falsch erkannt'
             'erste Quelle verworfen, zweite akzeptiert'
+        } | Out-Null
+
+        Test-Case 'F8' 'Eigener Staging-Ordner in anderer Gross-/Kleinschreibung' 'wird wiederverwendet' {
+            Assert-True (Test-Path -LiteralPath (Join-Path $fdir 'stage\.tlperl-stage')) 'Staging-Markierung fehlt'
+            $r = Invoke-Fetch @('-ArchivePath', $goodArchive) 'STAGE'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $($r.Output)"
+            'wiederverwendet'
         } | Out-Null
 
         Remove-Item -LiteralPath $fdir -Recurse -Force -ErrorAction SilentlyContinue
@@ -701,14 +708,28 @@ if ($Suite -contains 'Install') {
             $blocked = Invoke-Installer $Installer $installDirArg 'unknown-module'
             Assert-True ($blocked.ExitCode -ne 0) 'Fremdes Modul akzeptiert'
             Assert-True ((Get-Content -LiteralPath $extra) -eq '1;') 'Fremdes Modul verloren'
+            Assert-True ($blocked.LogText.Contains($extra)) 'Meldung nennt die fremde Datei nicht'
             Remove-Item -LiteralPath $extra
+            # Veraltete Dateien simulieren (wie nach einem Perl-Versionswechsel):
+            # Sie stehen in der Dateiliste der "alten" Version, aber nicht im neuen Build.
+            $staleFiles = @('perl\lib\TLPerlVeraltetesModul.pm', 'perl\bin\perl540.dll')
+            foreach ($s in $staleFiles) { Set-Content -LiteralPath (Join-Path $appDir $s) -Value 'alt' }
+            [IO.File]::AppendAllText((Join-Path $appDir 'installed-files.txt'), ($staleFiles -join "`r`n") + "`r`n")
             $r = Invoke-Installer $Installer $installDirArg 'reinstall'
             Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
             Assert-True ((Get-PathEntryCount (Get-UserPathRaw).Value $binDir) -eq 1) 'PATH-Eintrag doppelt oder fehlend'
             Assert-True ((Get-UserPathRaw).Value -ceq "$($baseline.Value);$binDir") 'PATH veraendert'
-            'Fremdes Modul geschuetzt, Wiederholung erfolgreich'
+            foreach ($s in $staleFiles) { Assert-True (-not (Test-Path -LiteralPath (Join-Path $appDir $s))) "veraltete Datei nicht entfernt: $s" }
+            'Fremdes Modul geschuetzt und benannt, veraltete Dateien entfernt'
         } | Out-Null
         Test-Case 'U2' 'Nach Wiederholung: Dateien entsprechen exakt dem Build' 'identisch' { Compare-InstalledTree $appDir } | Out-Null
+        Test-Case 'U4' 'Setup nach abgebrochenem Upgrade (Ordner perl fehlt)' 'Exit-Code 0, Dateien entsprechen dem Build' {
+            Remove-Item -LiteralPath (Join-Path $appDir 'perl') -Recurse -Force
+            $r = Invoke-Installer $Installer $installDirArg 'after-abort'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode), Log: $($r.Log)"
+            Assert-True ((Get-PathEntryCount (Get-UserPathRaw).Value $binDir) -eq 1) 'PATH-Eintrag doppelt oder fehlend'
+            Compare-InstalledTree $appDir
+        } | Out-Null
 
         # ------------------------------------------------------------------
         if ($PreviousInstaller) {

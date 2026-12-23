@@ -82,7 +82,7 @@ if ($StageDir -eq $root -or $root.StartsWith($stagePrefix, [StringComparison]::O
 }
 $marker = Join-Path $StageDir '.tlperl-stage'
 if ((Test-Path -LiteralPath $StageDir) -and (Get-ChildItem -LiteralPath $StageDir -Force)) {
-    if (-not [IO.File]::Exists($marker) -or [IO.File]::ReadAllText($marker) -cne $StageDir) {
+    if (-not [IO.File]::Exists($marker) -or [IO.File]::ReadAllText($marker) -ine $StageDir) {
         throw "Belegter Ordner ohne passende Staging-Markierung: $StageDir. Bitte ein neues Ziel verwenden."
     }
     # PowerShell 5.1 darf beim rekursiven Loeschen keinen Junctions folgen.

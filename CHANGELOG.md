@@ -4,18 +4,6 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/);
 Projektversionen nach [Semantic Versioning](https://semver.org/lang/de/).
 Jeder Eintrag nennt Projektversion, Perl-Version und Upstream-Archiv.
 
-## [Unveröffentlicht]
-
-* Wartungswerkzeug prüft Referenz und Kandidat vor der ersten Perl-Ausführung.
-* Build schützt belegte Staging-Ordner. Upgrades prüfen Installationsort und
-  Paketdateiliste, bevor sie die alte Laufzeit ersetzen.
-* Setup meldet Fehler beim Selbsttest oder Schreiben des PATH mit Exitcode 10.
-  Der Registry-Typ bleibt erhalten. Die Deinstallation entfernt höchstens einen
-  selbst ergänzten Eintrag. Der Hinweis auf anderes Perl berücksichtigt die Suchreihenfolge.
-* Tests für belegtes Staging, zusätzliche Module, REG_SZ, nachträglich ergänzte
-  PATH-Einträge und fehlgeschlagenen Selbsttest. Die MiKTeX-Vorbereitung in CI
-  prüft den Exitcode jedes Aufrufs.
-
 ## [1.0.0] – noch nicht veröffentlicht
 
 Erste Version.
@@ -27,3 +15,15 @@ Erste Version.
   Benutzer-PATH-Eintrag, Erkennung anderer Perl-Installationen, Prüfung des
   Installationspfads (ANSI-Codepage, Länge, fremde Dateien), Selbsttest.
 * Deutsch/Englisch.
+* Wartungswerkzeug prüft Referenz und Kandidat vor der ersten Perl-Ausführung.
+* Build schützt belegte Staging-Ordner. Upgrades prüfen Installationsort und
+  Paketdateiliste, bevor sie die alte Laufzeit ersetzen. Das Setup nennt
+  dabei die störende Datei und lässt sich nach einem abgebrochenen Upgrade
+  einfach erneut ausführen.
+* Setup meldet Fehler beim Selbsttest oder Schreiben des PATH mit Exitcode 10.
+  Der Registry-Typ bleibt erhalten. Die Deinstallation entfernt höchstens einen
+  selbst ergänzten Eintrag. Der Hinweis auf anderes Perl berücksichtigt die Suchreihenfolge.
+* Tests für belegtes Staging, zusätzliche und veraltete Module, abgebrochenes
+  Upgrade, REG_SZ, nachträglich ergänzte
+  PATH-Einträge und fehlgeschlagenen Selbsttest. Die MiKTeX-Vorbereitung in CI
+  prüft den Exitcode jedes Aufrufs.
