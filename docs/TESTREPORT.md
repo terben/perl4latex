@@ -88,7 +88,7 @@ nicht gemeldet.
 ## 2a. GitHub Actions (CI) – ausgeführt
 
 Lauf [51205236629](https://github.com/terben/tlperl-installer/actions/runs/51205236629)
-am 23.12.2026 auf Commit `54f105a`, manuell gestartet:
+am 23.12.2026 auf Commit `54f105a` (nach dem Umschreiben der Historie inhaltsgleich `9904c9b`), manuell gestartet:
 **39 bestanden, 0 fehlgeschlagen, 0 übersprungen** (Dauer knapp 10 Minuten).
 
 | | |

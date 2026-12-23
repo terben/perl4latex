@@ -8,7 +8,7 @@ Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fe
 ### Erledigt
 
 - Recherche abgeschlossen und dokumentiert: `docs/RESEARCH.md`, `docs/LICENSING.md`.
-- Vollständiges Projekt implementiert. Initialer Commit `a81edd5` auf `main` (Historie am 22.12.2026 umgeschrieben: Claude als Autor, Projektbetreiber als Committer und Co-Autor).
+- Vollständiges Projekt implementiert. Erster Commit `1a060a4` (Aufgabenbeschreibung, Autor: Projektbetreiber), danach `8f88501` (Projekt, Autor: Claude). Historie am 23.12.2026 umgeschrieben; die alten Commit-IDs gibt es nicht mehr.
 - GitHub-Repository (privat): <https://github.com/terben/tlperl-installer>,
   Remote `origin` per SSH. Für dieses Repository ist lokal
   `core.sshCommand = C:/Windows/System32/OpenSSH/ssh.exe` gesetzt, weil nur das
@@ -38,7 +38,7 @@ Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fe
   - Testordner mit Umlauten, inkl. echtem Upgrade von 0.9.0/Perl 5.40.1: 39/39 bestanden.
   - Standardordner `%LOCALAPPDATA%\TLPerl`: 27/27 bestanden.
   - Details: `docs/TESTREPORT.md`.
-- CI erfolgreich (23.12.2026, Lauf 51205236629, Commit `54f105a`): 39/39 bestanden
+- CI erfolgreich (23.12.2026, Lauf 51205236629, Commit `54f105a`, nach dem Umschreiben inhaltsgleich `9904c9b`): 39/39 bestanden
   auf Windows Server 2025 mit frisch installiertem MiKTeX (Latexmk 4.90) und echtem
   Strawberry Perl als „anderem Perl“.
 - README enthält den Abschnitt „AI Assistance“. Commits von Claude haben
