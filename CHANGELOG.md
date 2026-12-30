@@ -15,6 +15,7 @@ Erste Version.
   Benutzer-PATH-Eintrag, Erkennung anderer Perl-Installationen, Prüfung des
   Installationspfads (ANSI-Codepage, Länge, fremde Dateien), Selbsttest.
 * Deutsch/Englisch.
+* Herausgeber und Copyright-Inhaber: Thomas Erben.
 * Wartungswerkzeug prüft Referenz und Kandidat vor der ersten Perl-Ausführung.
 * Build schützt belegte Staging-Ordner. Upgrades prüfen Installationsort und
   Paketdateiliste, bevor sie die alte Laufzeit ersetzen. Das Setup nennt

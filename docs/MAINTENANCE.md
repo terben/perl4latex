@@ -330,8 +330,8 @@ Windows-Sandbox: „Windows-Features aktivieren oder deaktivieren“ →
    Assets kontrollieren (Prüfsumme mit lokalem Build vergleichen ist nicht
    möglich – siehe Reproduzierbarkeit; stattdessen den CI-Testbericht ansehen),
    **Publish**.
-5. Link im Buch / auf der Buchwebseite aktualisieren (am besten auf
-   `…/releases/latest` verlinken, dann ist das nie nötig).
+5. Prüfen, ob `…/releases/latest` auf das neue Release zeigt. README und
+   `docs\INSTALLATION.md` verlinken dorthin und müssen nicht angepasst werden.
 
 ## 11. Zurück zu einer früheren Version
 
@@ -532,4 +532,4 @@ stellt das in VS Code ein; Test `S3` prüft es.
 - [ ] Commit gepusht, CI manuell gestartet (Abschnitt 13.2) und grün
 - [ ] Tag `vX.Y.Z` gepusht, CI grün
 - [ ] Release-Entwurf geprüft (Assets, `.sha256`, Text) und veröffentlicht
-- [ ] Link im Buch / auf der Webseite geprüft
+- [ ] `…/releases/latest` zeigt auf das neue Release

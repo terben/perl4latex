@@ -1,4 +1,4 @@
-# TLPerl installieren – Anleitung für Leserinnen und Leser
+# TLPerl installieren – Anleitung
 
 **Wozu?** MiKTeX bringt unter Windows kein Perl mit. Das Programm **Latexmk**,
 das VS Code (LaTeX Workshop) zum Übersetzen Ihrer Dokumente verwendet, braucht
@@ -10,8 +10,8 @@ Administratorrechte sind **nicht** nötig.
 
 ## In drei Schritten
 
-1. **Herunterladen:** Laden Sie die Datei
-   `TLPerl-Setup-…-x64.exe` herunter (Link im Buch bzw. auf der Release-Seite).
+1. **Herunterladen:** Laden Sie die Datei `TLPerl-Setup-…-x64.exe` von der
+   [Release-Seite](https://github.com/terben/tlperl-installer/releases/latest) herunter.
 2. **Ausführen:** Doppelklick auf die Datei. Klicken Sie auf **Weiter** und
    **Installieren**. Den vorgeschlagenen Ordner können Sie übernehmen.
 3. **VS Code neu starten:** Schließen Sie **alle** VS-Code-Fenster und starten Sie
@@ -20,8 +20,8 @@ Administratorrechte sind **nicht** nötig.
 ### Falls Windows warnt („Der Computer wurde durch Windows geschützt“)
 
 Der Installer ist (noch) nicht digital signiert. Windows SmartScreen zeigt dann
-bei neuen Programmen eine Warnung. Prüfen Sie, dass Sie die Datei von der im
-Buch genannten Adresse geladen haben, klicken Sie auf **Weitere Informationen**
+bei neuen Programmen eine Warnung. Prüfen Sie, dass Sie die Datei von der oben
+verlinkten Release-Seite geladen haben, klicken Sie auf **Weitere Informationen**
 und dann auf **Trotzdem ausführen**.
 
 Wer ganz sicher gehen will, vergleicht die Prüfsumme (Wert aus der

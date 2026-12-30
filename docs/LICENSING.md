@@ -36,8 +36,9 @@ Deinstaller) sind in `THIRD-PARTY-NOTICES.md` aufgeführt.
 * Umsetzung: `THIRD-PARTY-NOTICES.md` nennt den Perl-5.42.0-Quellcode auf CPAN
   (mit SHA-256) und den Ort der TLPerl-Bauquellen im TeX-Live-Repository
   (`Master/source/tlperl`, laut `README.TEXLIVE`).
-* Empfehlung für Releases (optional, siehe offene Frage 1): zusätzlich
-  `perl-5.42.0.tar.gz` als Asset an das GitHub-Release hängen.
+* Entscheidung (30.12.2026): Dieses Projekt gibt Perl unter der **Artistic
+  License** weiter. Der Perl-Quellcode wird Releases daher nicht beigelegt,
+  vorbehaltlich der offenen Frage 1.
 
 ## Inno Setup
 
@@ -51,18 +52,35 @@ für gewinnorientierte Arbeit nutzen), eine Lizenz zu kaufen – laut FAQ
 
 ## Offene Fragen
 
-1. **Quellcode-Bereitstellung:** Reicht der Verweis auf CPAN/TeX-Live-SVN, oder
-   soll jedes Release den Perl-Quellcode als Asset enthalten? (Sicherer, wenn man
-   sich auf die GPL statt die Artistic License stützt.) Die genauen Bauquellen
-   von TLPerl (`Master/source/tlperl`) konnten wegen HTTP 403 auf tug.org nicht
-   automatisiert eingesehen werden.
-2. **Visual-C++-Laufzeit:** Microsoft erlaubt Lizenznehmern von Visual Studio die
-   Weitergabe der Laufzeit-DLLs als „Distributable Code“ zusammen mit einer
-   Anwendung. TeX Live verteilt sie so; ob die Weitergabe durch Dritte (dieses
-   Projekt) ebenfalls abgedeckt ist, ist nicht abschließend geklärt. Praxis
-   zahlreicher Open-Source-Projekte; Risiko gering.
-3. **Inno-Setup-Lizenzbitte:** Ob die Nutzung im Rahmen eines (kommerziell
-   vertriebenen) Lehrbuchs als „commercial use“ im Sinne der Bitte gilt, muss
-   der Projektbetreiber selbst entscheiden.
-4. **Copyright-Inhaber in `LICENSE`:** derzeit „The TLPerl Installer project
-   contributors“ – ggf. durch den eigenen Namen ersetzen.
+Zu beiden Punkten hat der Projektbetreiber Ende Dezember 2026 die Liste
+`tex-live@tug.org` angefragt. **Eine Antwort steht aus.** Nach Eingang hier mit
+Datum und Archivlink festhalten.
+
+1. **Unveränderte Perl-Quellen:** § 4a der Artistic License (Weitergabe ohne
+   Quellcode) gilt für die „Standard Version“. `perl -V` zeigt keine Patches, das
+   ist aber kein Beweis. Die Bauquellen von TLPerl (`Master/source/tlperl`)
+   konnten wegen HTTP 403 auf tug.org nicht automatisiert eingesehen werden.
+   Verwendet TeX Live eigene Patches, ist neu zu prüfen, ob Quellcode
+   beizulegen ist.
+2. **Visual-C++-Laufzeit:** Microsoft beschränkt die Weitergabe von
+   `vcruntime140.dll` und `vcruntime140_1.dll` auf
+   [lizenzierte Visual-Studio-Nutzer](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170).
+   Diese dürfen sie auch den Distributoren ihrer Anwendungen erlauben
+   ([Lizenz von Visual Studio Community 2022](https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/),
+   „Distributable Code“, „Third Party Distribution“). Zu klären:
+   * Wurde TLPerl mit einem lizenzierten Visual Studio gebaut, und ist das
+     TeX-Live-Team mit der Weitergabe durch dieses Projekt einverstanden?
+   * Die Lizenz verlangt, dass Distributoren und Endnutzer Bedingungen
+     zustimmen, die die DLLs schützen. Der Installer zeigt bisher keine
+     Lizenzseite. Vorschlag: eine kurze Seite ergänzen (noch nicht entschieden).
+
+   Ausweichlösung bei Ablehnung oder ausbleibender Antwort: Perl selbst mit
+   MinGW-w64 bauen; dann entfallen die Microsoft-DLLs.
+
+## Geklärt (30.12.2026)
+
+* **Inno-Setup-Lizenzbitte:** Das Projekt ist kostenlos und nicht
+  gewinnorientiert und an kein kommerzielles Produkt gebunden. Die Bitte an
+  kommerzielle Nutzer betrifft es daher nicht.
+* **Copyright-Inhaber** in `LICENSE` und Herausgeber des Installers:
+  Thomas Erben.

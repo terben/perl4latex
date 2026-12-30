@@ -1,8 +1,9 @@
 # Projekt: TLPerl Installer for Windows
 
-## Aktueller Projektstand (Stand: 23.12.2026)
+## Aktueller Projektstand (Stand: 30.12.2026)
 
-Die ursprüngliche Aufgabenbeschreibung steht unverändert ab „Hintergrund“.
+Die ursprüngliche Aufgabenbeschreibung steht ab „Hintergrund“; am 30.12.2026
+wurde darin nur der Bezug auf das Lehrbuch entfernt.
 Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fehlt.
 
 ### Erledigt
@@ -104,49 +105,49 @@ Freigabekriterien aus Abschnitt 13, die noch nicht erfüllt sind:
 
 Die CI-Anforderung ist seit dem 23.12.2026 erfüllt (siehe „Erledigt“).
 
-### Geplant vor dem Release (Entscheidung vom 23.12.2026)
+### Entscheidungen vom 30.12.2026
 
-Dieses Repository wird umgebaut und später öffentlich. Es wird **kein**
-zweites Repository angelegt. Ablauf als ein Pull-Request:
+- Das Projekt bleibt vorerst **deutsch**. Der am 23.12.2026 geplante Umbau auf
+  Englisch ist zurückgestellt. Die Oberfläche des Installers bleibt
+  zweisprachig (Deutsch/Englisch).
+- Das Projekt ist **nicht an das Lehrbuch gebunden**, sondern eine allgemeine
+  Lösung für das fehlende Perl bei VS Code + MiKTeX. Buchbezüge sind entfernt.
+- Copyright-Inhaber und Herausgeber (`publisher`): Thomas Erben, alleiniger
+  Maintainer.
+- README ist auf Anwender ausgerichtet; Wartungsthemen stehen nur als Verweis
+  auf `docs/` darin. Die Anwenderdokus bleiben in `docs/`.
+- Perl wird unter der Artistic License weitergegeben, der Perl-Quellcode liegt
+  Releases nicht bei. Die Inno-Setup-Lizenzbitte trifft nicht zu.
 
-1. Branch anlegen, z. B. `english`.
-2. README, Code-Kommentare, Skriptmeldungen und Installer-Texte auf Englisch
-   umstellen. Die deutsche Sprachauswahl im Installer bleibt erhalten.
-3. Anwenderdokus (`INSTALLATION.md`, `TROUBLESHOOTING.md`) aus dem Repository
-   nehmen, z. B. ins Buch oder auf die Buchwebseite. Im README bleibt ein Verweis.
-4. CI manuell laufen lassen, mergen.
-5. Historie auf Geheimnisse prüfen, Repository öffentlich stellen. Dann ggf.
-   die CI-Auslöser wieder auf Push stellen (`MAINTENANCE.md`, 13.3).
-6. Danach erst `v1.0.0` taggen und im Buch auf `…/releases/latest` verlinken.
+### Rechtliche Klärung (blockiert das Release)
 
-Noch zu entscheiden:
-- Sprache von `MAINTENANCE.md` und `TESTREPORT.md`. Die Aufgabenbeschreibung
-  verlangt für MAINTENANCE.md Deutsch.
-- Wohin die Anwenderdokus kommen.
-- Ob die E-Mail-Adresse in den Commits öffentlich sichtbar sein soll.
+Anfrage an `tex-live@tug.org` ist Ende Dezember 2026 verschickt, **Antwort
+ausstehend**. Gefragt wurde: Visual-Studio-Lizenz des Builds, Weitergabe von
+`tlpkg/tlperl` samt `vcruntime140*.dll`, eigene Perl-Patches, Einwände gegen
+den Namen. Antwort in `docs/LICENSING.md` („Offene Fragen“) festhalten.
+
+- Noch zu entscheiden: Lizenzseite im Installer mit Hinweis auf die
+  Microsoft-Bedingungen.
+- Plan B bei Ablehnung oder ausbleibender Antwort: Perl selbst mit einem
+  eigenständigen MinGW-w64 bauen (nicht Cygwin), dann auch neuer Name.
+
+### Veröffentlichung
+
+Das Repository wird später öffentlich; es wird **kein** zweites angelegt.
+
+1. Fingerabdruck des TeX-Live-Schlüssels im Browser mit
+   <https://tug.org/texlive/gpg.html> abgleichen.
+2. Entscheiden, ob die E-Mail-Adresse in den Commits öffentlich sichtbar sein soll.
+3. Historie auf Geheimnisse prüfen, Repository öffentlich stellen (sonst sind
+   die Releases nicht herunterladbar). Dann ggf. die CI-Auslöser wieder auf Push
+   stellen (`MAINTENANCE.md`, 13.3).
+4. Release-Ablauf in `docs/MAINTENANCE.md` (Abschnitte 10 und 16) befolgen: Tag
+   `v1.0.0` pushen, die CI legt einen Release-Entwurf an, prüfen, veröffentlichen.
 
 Kleinkram: Die lokalen Branches `backup-before-author-rewrite` und
 `backup-before-split` können gelöscht werden, sobald die Contributors-Anzeige
 auf GitHub `claude` und `terben` zeigt. Die API tut das bereits, die Webseite
 hinkt hinterher.
-
-Vom Projektbetreiber zu entscheiden:
-
-- Copyright-Inhaber in `LICENSE` und `publisher` in `config/project.json`:
-  derzeit Platzhalter. `projectUrl` ist eingetragen. Vor dem Release
-  entscheiden, ob das Repository öffentlich wird (sonst können Leser die
-  Releases nicht herunterladen).
-- Fingerabdruck des TeX-Live-Schlüssels im Browser mit
-  <https://tug.org/texlive/gpg.html> abgleichen.
-- Lizenzfragen (`docs/LICENSING.md`, „Offene Fragen“):
-  - Perl-Quellcode zusätzlich als Release-Asset bereitstellen?
-  - Ist die Weitergabe von `vcruntime140*.dll` abgedeckt?
-  - Fällt die Nutzung im Rahmen des Lehrbuchs unter die Inno-Setup-Lizenzbitte
-    an kommerzielle Nutzer?
-
-Danach den Release-Ablauf in `docs/MAINTENANCE.md` (Abschnitte 10 und 16)
-befolgen: Tag `v1.0.0` pushen, die CI legt einen Release-Entwurf an, prüfen,
-veröffentlichen, Link im Buch eintragen.
 
 Nicht getestet und optional: Windows 11, ARM64, systemweit installiertes MiKTeX,
 signierter Installer (Signatur ist vorbereitet, siehe `docs/MAINTENANCE.md`,
@@ -154,13 +155,13 @@ Abschnitt 14).
 
 ## Hintergrund
 
-Ich schreibe ein deutschsprachiges LaTeX-Lehrbuch für angehende Naturwissenschaftler. Als Entwicklungsumgebung empfehle ich Visual Studio Code mit LaTeX Workshop, MiKTeX und Latexmk.
+Unter Windows ist Visual Studio Code mit LaTeX Workshop, MiKTeX und Latexmk eine verbreitete Entwicklungsumgebung für LaTeX.
 
 Latexmk benötigt einen Perl-Interpreter. MiKTeX liefert unter Windows keinen solchen Interpreter mit. Die Installation einer vollständigen Strawberry-Perl-Entwicklungsumgebung ist für diesen Anwendungsfall unverhältnismäßig.
 
 TeX Live enthält mit TLPerl bereits eine kompakte Perl-Laufzeitumgebung, die grundsätzlich für Latexmk geeignet sein sollte.
 
-Ich möchte daher einen eigenständigen Windows-Installer für TLPerl entwickeln und den Lesern meines Buches zur Verfügung stellen.
+Ich möchte daher einen eigenständigen Windows-Installer für TLPerl entwickeln und allgemein zur Verfügung stellen.
 
 ## Übergeordnetes Ziel
 
@@ -438,7 +439,7 @@ Ein erfolgreicher Build allein ist kein ausreichender Funktionsnachweis.
 
 Führe insbesondere vollständige End-to-End-Tests in einer möglichst sauberen Windows-Testumgebung durch, in der zuvor kein Perl installiert war.
 
-Teste den gesamten Ablauf aus Sicht eines technisch unerfahrenen Buchlesers:
+Teste den gesamten Ablauf aus Sicht eines technisch unerfahrenen Anwenders:
 
 1. Installation von MiKTeX.
 2. Installation von TLPerl mit dem erstellten Installer.

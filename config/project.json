@@ -3,7 +3,7 @@
   "appName": "TLPerl",
   "appId": "{EDBC885A-6002-4887-9C6D-3C602A18343F}",
   "version": "1.0.0",
-  "publisher": "TLPerl-Installer-Projekt",
+  "publisher": "Thomas Erben",
   "projectUrl": "https://github.com/terben/tlperl-installer",
   "architecture": "x64"
 }
