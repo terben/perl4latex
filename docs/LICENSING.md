@@ -26,7 +26,8 @@ zu Windows 10/11 gehören. Jeder Build prüft das (`scripts/lib/check-imports.pl
 ## Perl unter der Artistic License
 
 Entscheidung (30.12.2026): Dieses Projekt gibt Perl unter der **Artistic
-License 1.0** weiter. Der Perl-Quellcode liegt Releases nicht bei.
+License 1.0** weiter. Seit dem 31.12.2026 liegt jedem GitHub-Release zusätzlich das
+unveränderte Quellarchiv als eigene Datei bei; der Installer enthält es nicht.
 
 * § 4a erlaubt die Weitergabe als Programmdatei, wenn die Standardversion
   verteilt und angegeben wird, wo sie erhältlich ist. Der C- und Perl-Quellcode
@@ -40,9 +41,9 @@ License 1.0** weiter. Der Perl-Quellcode liegt Releases nicht bei.
   `THIRD-PARTY-NOTICES.md` beschreibt alle Abweichungen.
 * **Auslegungsfrage:** Ob ein so angepasstes Paket noch ganz als „Standard
   Version“ gilt, sagt die Lizenz nicht ausdrücklich. TeX Live passt dieselben
-  zwei Dateien an. Wer jeden Zweifel vermeiden will, hängt das unveränderte
-  Quellarchiv `perl-5.44.0.tar.gz` (21 MB) zusätzlich an das GitHub-Release an;
-  zusammen mit den öffentlichen Skripten ist dann auch § 4b erfüllt.
+  zwei Dateien an. Um den Zweifel auszuräumen, hängt die CI das
+  unveränderte Quellarchiv (`perl-….tar.gz`, 21 MB) an das Release an; zusammen mit den
+  öffentlichen Skripten ist damit auch § 4b abgedeckt.
 
 ## Inno Setup
 

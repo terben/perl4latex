@@ -1,7 +1,7 @@
 # Testbericht
 
 **Stand:** 31.12.2026 · Installer `Perl4LaTeX-Setup-1.0.0-perl5.44.0-x64.exe`
-(lokaler Build, SHA-256 `87b1f2821d275b10133e48478f546623d1f9822fa0b38c582b31c18270d1c006`;
+(lokaler Build, SHA-256 `4fd55cd6a6719e7c1fdd182b7f81791c00ff5271a279de4d6e2bc2f3a6352cda`;
 Builds sind nicht bitgenau reproduzierbar)
 
 > **Freigabestatus: NOCH NICHT produktionsreif freigegeben.** Alle automatisierten
@@ -32,8 +32,8 @@ Perl 5.44.0 wurde mit demselben Compiler und denselben Einstellungen, die auch
 **Files=2945, Tests=1389944, Result: PASS**, Laufzeit 27 Minuten. Perl überspringt
 dabei selbst einige Tests, die es unter Windows nicht gibt (z. B. `getpwuid`).
 
-Einschränkung: Der Lauf fand in einem Probebau statt (`D:\perl-probebau`), nicht über
-den Schalter `-RunPerlTests`. Dieser Schalter ist noch nicht ausgeführt worden.
+Dieser Lauf fand in einem Probebau statt. Ein zweiter Lauf am selben Tag über
+`build-perl.ps1 -RunPerlTests` (eigener Arbeitsordner) war ebenfalls vollständig erfolgreich.
 
 ## 3. Automatisierte Tests (`scripts\test.ps1`)
 

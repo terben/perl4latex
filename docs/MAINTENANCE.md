@@ -335,7 +335,8 @@ Windows-Sandbox: „Windows-Features aktivieren oder deaktivieren“ →
    git push origin main --tags
    ```
 3. GitHub Actions baut und testet. Bei Erfolg wird ein **Release-Entwurf**
-   (Draft) mit Installer und `.sha256` angelegt.
+   (Draft) mit Installer, `.sha256` und dem Perl-Quellarchiv `perl-….tar.gz` angelegt.
+   Das Quellarchiv liegt aus Lizenzgründen bei (`LICENSING.md`); nicht entfernen.
 4. Auf GitHub → Releases → Entwurf öffnen, Text aus `CHANGELOG.md` einfügen,
    Assets kontrollieren (Prüfsumme mit lokalem Build vergleichen ist nicht
    möglich – siehe Reproduzierbarkeit; stattdessen den CI-Testbericht ansehen),
@@ -466,7 +467,7 @@ Ablauf auf `windows-2025`:
    SHA-256 von dieser Seite in `miktex.json` übernehmen. Anschließend
    aktualisiert das Skript MiKTeX auf den aktuellen Paketstand (inkl. Latexmk).
 7. `test.ps1 -RequireLatex` mit Upgrade- und Strawberry-Test.
-8. Artefakte: `perl4latex-installer` (exe + sha256), `test-report`.
+8. Artefakte: `perl4latex-installer` (exe + sha256 + Perl-Quellarchiv), `test-report`.
 9. Bei Tags: Job `release` legt einen **Entwurf** an.
 
 Einschränkung: Der Runner-Benutzer ist Administrator; der Test „ohne
@@ -550,5 +551,5 @@ stellt das in VS Code ein; Test `S3` prüft es.
 - [ ] `docs\TESTREPORT.md` aktualisiert
 - [ ] Commit gepusht, CI manuell gestartet (Abschnitt 13.2) und grün
 - [ ] Tag `vX.Y.Z` gepusht, CI grün
-- [ ] Release-Entwurf geprüft (Assets, `.sha256`, Text) und veröffentlicht
+- [ ] Release-Entwurf geprüft (Installer, `.sha256`, Perl-Quellarchiv, Text) und veröffentlicht
 - [ ] `…/releases/latest` zeigt auf das neue Release

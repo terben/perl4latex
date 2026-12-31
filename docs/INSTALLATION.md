@@ -11,7 +11,7 @@ Administratorrechte sind **nicht** nötig.
 ## In drei Schritten
 
 1. **Herunterladen:** Laden Sie die Datei `Perl4LaTeX-Setup-…-x64.exe` von der
-   [Release-Seite](https://github.com/terben/tlperl-installer/releases/latest) herunter.
+   [Release-Seite](https://github.com/terben/perl4latex/releases/latest) herunter.
 2. **Ausführen:** Doppelklick auf die Datei. Klicken Sie auf **Weiter** und
    **Installieren**. Den vorgeschlagenen Ordner können Sie übernehmen.
 3. **VS Code neu starten:** Schließen Sie **alle** VS-Code-Fenster und starten Sie

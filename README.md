@@ -29,7 +29,7 @@ anderes Perl installiert haben, zum Beispiel [Strawberry Perl](https://strawberr
 Voraussetzung: Windows 10 oder 11 (64 Bit). MiKTeX kann vorher oder nachher
 installiert werden.
 
-1. Unter [Neueste Version](https://github.com/terben/tlperl-installer/releases/latest)
+1. Unter [Neueste Version](https://github.com/terben/perl4latex/releases/latest)
    die Datei `Perl4LaTeX-Setup-…-x64.exe` herunterladen.
 2. Die Datei ausführen und den Anweisungen folgen.
 3. Alle VS-Code-Fenster schließen und VS Code neu starten.

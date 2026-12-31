@@ -16,12 +16,9 @@ der Name (auch Ordner, Dateinamen) ist Perl4LaTeX. Alle übrigen Anforderungen
 Der Umbau liegt auf dem Branch `perl4latex`. Installer, Skripte, Tests und Dokumentation sind umgestellt und lokal getestet. Als Nächstes:
 
 1. Projektbetreiber sieht sich das Ergebnis an; dann Branch in `main` übernehmen.
-2. GitHub-Repository umbenennen (`tlperl-installer` → z. B. `perl4latex`), falls
-   gewünscht. Dann `projectUrl` in `config/project.json` und die Links in `README.md`,
-   `docs/` und `licenses/THIRD-PARTY-NOTICES.md` anpassen und neu bauen.
-3. Manuelle Tests 1–3 aus „Noch offen“ durchführen.
-4. Veröffentlichung nach dem gleichnamigen Abschnitt.
-5. Antwort an die Liste `tex-live@tug.org` entwerfen (Karl Berry, Yukimasa Morimi),
+2. Manuelle Tests 1–3 aus „Noch offen“ durchführen.
+3. Veröffentlichung nach dem gleichnamigen Abschnitt.
+4. Antwort an die Liste `tex-live@tug.org` entwerfen (Karl Berry, Yukimasa Morimi),
    mit den Erfahrungen aus dem MinGW-Build. Der Projektbetreiber sendet sie selbst.
 
 `antwort.md` im Hauptordner enthält private E-Mails: **nicht committen**.
@@ -45,7 +42,7 @@ Der Umbau liegt auf dem Branch `perl4latex`. Installer, Skripte, Tests und Dokum
   `latexindent` funktioniert (Wunsch des Projektbetreibers); `stage-perl.ps1` ergänzt sie.
 - CI (`.github/workflows/build.yml`) ist angepasst, aber mit dem neuen Build **noch
   nie gelaufen**. Läuft nur bei Tags `v*` und manuell.
-- GitHub-Repository (privat): <https://github.com/terben/tlperl-installer>,
+- GitHub-Repository (privat): <https://github.com/terben/perl4latex> (bis 31.12.2026 `tlperl-installer`),
   Remote `origin` per SSH. Für dieses Repository ist lokal
   `core.sshCommand = C:/Windows/System32/OpenSSH/ssh.exe` gesetzt, weil nur das
   Windows-OpenSSH den Schlüssel aus dem Windows-`ssh-agent` nutzt.
@@ -110,8 +107,8 @@ Projektbetreibers).
 - Es ist **nicht an das Lehrbuch gebunden**, sondern eine allgemeine Lösung.
 - Copyright-Inhaber und Herausgeber (`publisher`): Thomas Erben, alleiniger Maintainer.
 - README ist auf Anwender ausgerichtet und sagt gleich am Anfang, wofür das Paket ist.
-- Perl wird unter der Artistic License weitergegeben, der Perl-Quellcode liegt
-  Releases nicht bei (Details und Auslegungsfrage: `docs/LICENSING.md`).
+- Perl wird unter der Artistic License weitergegeben, das unveränderte
+  Quellarchiv hängt die CI als eigene Datei an jedes Release (Details: `docs/LICENSING.md`).
 - Eigener Build statt TLPerl, weil die Weitergabe der Microsoft-DLLs in TLPerl nicht
   sicher geklärt werden konnte. Anfänger sollen nichts zusätzlich installieren müssen.
 

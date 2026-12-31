@@ -35,7 +35,7 @@ C-Laufzeit (Universal C Runtime).
 * Compiler: WinLibs GCC 16.2.0 mit MinGW-w64 14.0.0 (UCRT), Release r3,
   <https://github.com/brechtsanders/winlibs_mingw/releases>
 * Bauanleitung und alle Skripte:
-  <https://github.com/terben/tlperl-installer>, Datei `scripts/build-perl.ps1`
+  <https://github.com/terben/perl4latex>, Datei `scripts/build-perl.ps1`
 
 ## Änderungen gegenüber einer normalen Perl-Installation / Modifications
 

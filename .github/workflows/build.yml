@@ -87,6 +87,14 @@ jobs:
           ./scripts/test.ps1 @testArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Der unveraenderte Perl-Quellcode liegt Releases als eigene Datei bei
+      # (docs/LICENSING.md). Anwender brauchen ihn nicht.
+      - name: Perl-Quellcode dazulegen
+        run: |
+          $p = (Get-Content config/upstream.json -Raw | ConvertFrom-Json).perl
+          if ((Get-FileHash "work/downloads/$($p.archiveFileName)" -Algorithm SHA256).Hash -ne $p.sha256) { throw 'Perl-Quellcode: falsche SHA-256' }
+          Copy-Item "work/downloads/$($p.archiveFileName)" dist/
+
       - name: Installer und Pruefsumme bereitstellen
         uses: actions/upload-artifact@v4
         with:
@@ -94,6 +102,7 @@ jobs:
           path: |
             dist/*.exe
             dist/*.sha256
+            dist/*.tar.gz
           if-no-files-found: error
 
       - name: Testbericht bereitstellen
@@ -126,4 +135,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* \
             --draft \
             --title "Perl4LaTeX $GITHUB_REF_NAME" \
-            --notes "Siehe CHANGELOG.md. Pruefsumme: siehe .sha256-Datei. Unsignierter Installer: siehe docs/INSTALLATION.md (SmartScreen)."
+            --notes "Anwender brauchen nur die Datei Perl4LaTeX-Setup-*.exe. Der Perl-Quellcode (perl-*.tar.gz) liegt nur aus Lizenzgruenden bei. Siehe CHANGELOG.md. Pruefsumme: siehe .sha256-Datei. Unsignierter Installer: siehe docs/INSTALLATION.md (SmartScreen)."

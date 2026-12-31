@@ -4,6 +4,6 @@
   "appId": "{9B5C1498-2815-4BCB-9B30-BD5D00CE24CD}",
   "version": "1.0.0",
   "publisher": "Thomas Erben",
-  "projectUrl": "https://github.com/terben/tlperl-installer",
+  "projectUrl": "https://github.com/terben/perl4latex",
   "architecture": "x64"
 }
