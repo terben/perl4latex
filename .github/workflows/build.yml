@@ -1,4 +1,4 @@
-# Baut den TLPerl-Installer auf einem Windows-Runner, testet ihn und stellt
+# Baut den Perl4LaTeX-Installer (samt Perl aus dem Quellcode) auf einem Windows-Runner, testet ihn und stellt
 # Installer + SHA-256 als Artefakte bereit. Bei einem Tag "v*" wird zusaetzlich
 # ein GitHub-Release als ENTWURF angelegt (manuelle Freigabe in der GitHub-Oberflaeche).
 # Beschreibung: docs/MAINTENANCE.md, Abschnitt "GitHub Actions".
@@ -39,6 +39,18 @@ jobs:
           path: work/downloads
           key: downloads-${{ hashFiles('config/upstream.json', 'tests/upgrade-baseline/*.json', 'tests/ci/miktex.json') }}
 
+      # Gebautes Perl wiederverwenden, solange Quellcode, Compiler und Build-Skripte
+      # gleich bleiben. build-perl.ps1 prueft die Dateien und baut sonst neu.
+      # Bei Versions-Tags immer frisch bauen.
+      - name: Cache fuer das gebaute Perl
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: actions/cache@v4
+        with:
+          path: |
+            work/perl-build/*/perl
+            work/perl-build/*/files.sha256
+          key: perl-${{ hashFiles('config/upstream.json', 'tests/upgrade-baseline/*.json', 'scripts/build-perl.ps1', 'scripts/lib/relocate-config.pl') }}
+
       - name: Inno Setup installieren (festgelegte Version, Hash + Signatur geprueft)
         run: ./scripts/install-build-tools.ps1
 
@@ -46,7 +58,7 @@ jobs:
         run: ./scripts/build.ps1
 
       - name: Aeltere Version fuer den Upgrade-Test bauen (nur Test)
-        run: ./scripts/build.ps1 -UpstreamConfig tests/upgrade-baseline/upstream-tl2025.json -VersionOverride 0.9.0 -StageDir work/stage-baseline -OutputDir work/baseline-dist
+        run: ./scripts/build.ps1 -UpstreamConfig tests/upgrade-baseline/upstream-perl5.42.json -VersionOverride 0.9.0 -StageDir work/stage-baseline -OutputDir work/baseline-dist
 
       # Die Runner-Images enthalten Strawberry Perl im System-PATH. Fuer einen
       # aussagekraeftigen Test ("kein Perl vorhanden") werden alle Ordner mit
@@ -69,7 +81,7 @@ jobs:
 
       - name: Tests ausfuehren
         run: |
-          $prev = (Get-ChildItem work/baseline-dist/TLPerl-Setup-*.exe | Select-Object -First 1).FullName
+          $prev = (Get-ChildItem work/baseline-dist/Perl4LaTeX-Setup-*.exe | Select-Object -First 1).FullName
           $testArgs = @{ PreviousInstaller = $prev; RequireLatex = $true }
           if ($env:OTHER_PERL_BIN) { $testArgs.OtherPerlDir = $env:OTHER_PERL_BIN }
           ./scripts/test.ps1 @testArgs
@@ -78,7 +90,7 @@ jobs:
       - name: Installer und Pruefsumme bereitstellen
         uses: actions/upload-artifact@v4
         with:
-          name: tlperl-installer
+          name: perl4latex-installer
           path: |
             dist/*.exe
             dist/*.sha256
@@ -105,7 +117,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: tlperl-installer
+          name: perl4latex-installer
           path: dist
       - name: Release-Entwurf anlegen
         env:
@@ -113,5 +125,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* \
             --draft \
-            --title "TLPerl $GITHUB_REF_NAME" \
+            --title "Perl4LaTeX $GITHUB_REF_NAME" \
             --notes "Siehe CHANGELOG.md. Pruefsumme: siehe .sha256-Datei. Unsignierter Installer: siehe docs/INSTALLATION.md (SmartScreen)."

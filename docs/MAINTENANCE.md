@@ -1,15 +1,16 @@
 # Wartungsanleitung für den Projektbetreiber
 
 Diese Anleitung ist für den Fall geschrieben, dass Sie sich an nichts mehr
-erinnern. Sie erklärt, wie das Projekt funktioniert, wie Sie ein Update auf eine
-neue TLPerl-Version durchführen und wie Sie einen Release veröffentlichen.
+erinnern. Sie erklärt, wie das Projekt funktioniert, wie Sie auf eine neue
+Perl-Version aktualisieren und wie Sie einen Release veröffentlichen.
 
 **Kurzfassung eines gewöhnlichen Updates:**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -CheckOnly    # neue Version?
-powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -Url <URL> -MirrorUrls <URL2> -Write
-# config\project.json: version erhöhen, CHANGELOG.md ergänzen
+powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -Write        # eintragen
+# config\project.json: version erhöhen, CHANGELOG.md und THIRD-PARTY-NOTICES.md ergänzen
+powershell -ExecutionPolicy Bypass -File scripts\build-perl.ps1 -RunPerlTests      # Perls eigene Tests
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -PreviousInstaller <alter Installer>
 git commit … ; git push ; gh workflow run build.yml --ref main   # CI manuell starten, grün abwarten
@@ -22,16 +23,16 @@ git tag vX.Y.Z ; git push --tags   # CI baut, testet, legt Release-Entwurf an
 
 1. [Überblick: Wie das Projekt funktioniert](#1-überblick-wie-das-projekt-funktioniert)
 2. [Werkzeuge für einen lokalen Build](#2-werkzeuge-für-einen-lokalen-build)
-3. [Versionen: drei verschiedene Nummern](#3-versionen-drei-verschiedene-nummern)
+3. [Versionen: zwei verschiedene Nummern](#3-versionen-zwei-verschiedene-nummern)
 4. [Wann ist ein Update sinnvoll oder notwendig?](#4-wann-ist-ein-update-sinnvoll-oder-notwendig)
-5. [Erkennen, dass eine neue TLPerl-Version verfügbar ist](#5-erkennen-dass-eine-neue-tlperl-version-verfügbar-ist)
-6. [Update durchführen (Upstream-Archiv, Prüfsumme, Konfiguration)](#6-update-durchführen)
+5. [Erkennen, dass eine neue Perl-Version verfügbar ist](#5-erkennen-dass-eine-neue-perl-version-verfügbar-ist)
+6. [Update durchführen](#6-update-durchführen)
 7. [Neuen Installer bauen](#7-neuen-installer-bauen)
 8. [Kompatibilität mit MiKTeX und Latexmk prüfen](#8-kompatibilität-mit-miktex-und-latexmk-prüfen)
 9. [Installations-, Upgrade- und Deinstallationstests](#9-installations--upgrade--und-deinstallationstests)
 10. [Release veröffentlichen](#10-release-veröffentlichen)
 11. [Zurück zu einer früheren Version](#11-zurück-zu-einer-früheren-version)
-12. [Wenn TeX Live die Struktur ändert](#12-wenn-tex-live-die-struktur-ändert)
+12. [Wenn der Perl-Build fehlschlägt](#12-wenn-der-perl-build-fehlschlägt)
 13. [GitHub Actions](#13-github-actions)
 14. [Digitale Signatur einrichten](#14-digitale-signatur-einrichten)
 15. [Dateien im Repository](#15-dateien-im-repository)
@@ -42,51 +43,60 @@ git tag vX.Y.Z ; git push --tags   # CI baut, testet, legt Release-Entwurf an
 ## 1. Überblick: Wie das Projekt funktioniert
 
 ```
-TeX Live (TUG-Archiv)                       Dieses Repository
-──────────────────────                       ─────────────────
-install-tl.zip  ──(1) fetch-tlperl.ps1──►  work\stage\perl\      (nur tlpkg/tlperl)
-                     SHA-256 geprüft         work\stage\licenses\
-                     Version geprüft
-                     Module geprüft
-                                    (2) build.ps1 + Inno Setup (installer\tlperl.iss)
-                                                    │
-                                                    ▼
-                               dist\TLPerl-Setup-<ver>-perl<perl>-tl<jahr>-x64.exe
-                               dist\…exe.sha256
-                                                    │
-                                     (3) test.ps1   ▼  echte Installation/Deinstallation
+Perl-Quellcode (CPAN) ─┐
+                       ├─(1) build-perl.ps1──► work\perl-build\<Version>-<Kennung>\perl
+Compiler (WinLibs) ────┘     SHA-256 geprüft                │
+                             kompiliert, verkleinert        │
+                                                (2) stage-perl.ps1
+                                                            ▼
+                             work\stage\perl, work\stage\licenses
+                             Version, DLLs, Module geprüft
+                                                            │
+                                 (3) build.ps1 + Inno Setup (installer\perl4latex.iss)
+                                                            ▼
+                             dist\Perl4LaTeX-Setup-<ver>-perl<perl>-x64.exe
+                             dist\…exe.sha256
+                                                            │
+                                               (4) test.ps1 ▼  echte Installation/Deinstallation
 ```
 
-* **TLPerl** ist der Ordner `tlpkg/tlperl` aus dem offiziellen
-  TeX-Live-Netzwerkinstaller `install-tl.zip`. Er wird unverändert übernommen.
-* Welche Datei verwendet wird, steht **nur** in `config\upstream.json`
-  (URLs, Größe, SHA-256, erwartete Perl-Version, erwartete Dateianzahl).
+`build.ps1` ruft die Schritte 1 bis 3 selbst auf. Sie brauchen normalerweise nur
+diesen einen Befehl.
+
+* **Perl** wird aus dem unveränderten offiziellen Quellcode kompiliert. Der
+  Compiler (GCC, Teil von MinGW-w64) ist eine ZIP-Datei, die nur nach `work\`
+  entpackt wird. Auf Ihrem Rechner wird nichts installiert.
+* Die Laufzeitbibliotheken des Compilers werden fest eingebunden („statisch
+  gelinkt“). Das fertige Perl braucht deshalb nur DLLs, die zu Windows gehören.
+* Welche Dateien verwendet werden, steht **nur** in `config\upstream.json`
+  (URLs, Größe, SHA-256).
+* Ein fertig gebautes Perl wird wiederverwendet, solange Quellcode, Compiler und
+  Build-Skripte gleich bleiben. Die *Kennung* im Ordnernamen hängt davon ab.
 * Der Installer (Inno Setup) installiert pro Benutzer nach
-  `%LOCALAPPDATA%\TLPerl`, hängt `…\TLPerl\perl\bin` an den Benutzer-PATH an und
-  merkt sich in `HKCU\Software\TLPerl\Installer` (Wert `PathEntry`), dass er den
+  `%LOCALAPPDATA%\Perl4LaTeX`, hängt `…\Perl4LaTeX\perl\bin` an den Benutzer-PATH an und
+  merkt sich in `HKCU\Software\Perl4LaTeX\Installer` (Wert `PathEntry`), dass er den
   Eintrag selbst angelegt hat. Nur dann entfernt die Deinstallation ihn wieder.
-* Beim Upgrade löscht der Installer zuerst `…\TLPerl\perl` und `…\TLPerl\licenses`
-  vollständig und kopiert dann die neuen Dateien → keine Reste alter Perl-Versionen.
-  Vorher vergleicht er den Zielordner mit dem registrierten Installationsort
-  und prüft beide Teilbäume gegen die mitinstallierte Liste `installed-files.txt`.
-  Zusätzliche Dateien und Ordner sowie Verknüpfungen in diesen Bäumen verhindern
-  das Upgrade; die Meldung nennt den ersten Fund. Fehlt ein Teilbaum ganz (z. B.
-  nach einem abgebrochenen Upgrade), wird er einfach neu installiert. Bei Entwicklungsinstallationen
-  ohne Dateiliste die alte Version über die Windows-Einstellungen deinstallieren.
-  Lokal geänderte Inhalte unter bekannten Paketdateinamen werden beim Upgrade ersetzt.
-* **Beschaffung** (`update-upstream.ps1`, nur für Sie) und **Release-Build**
-  (`build.ps1`, auch in CI) sind getrennt: Der Build verwendet ausschließlich die
-  festgelegten Werte und bricht bei jeder Abweichung ab.
+* Beim Upgrade löscht der Installer zuerst `…\Perl4LaTeX\perl` und
+  `…\Perl4LaTeX\licenses` vollständig und kopiert dann die neuen Dateien. So bleiben
+  keine Reste alter Perl-Versionen zurück. Vorher vergleicht er den Zielordner mit
+  dem registrierten Installationsort und prüft beide Teilbäume gegen die
+  mitinstallierte Liste `installed-files.txt`. Zusätzliche Dateien und Ordner sowie
+  Verknüpfungen in diesen Bäumen verhindern das Upgrade; die Meldung nennt den
+  ersten Fund. Fehlt ein Teilbaum ganz (z. B. nach einem abgebrochenen Upgrade),
+  wird er einfach neu installiert. Lokal geänderte Inhalte unter bekannten
+  Paketdateinamen werden beim Upgrade ersetzt.
+* **Neue Versionen eintragen** (`update-upstream.ps1`, nur für Sie) und
+  **Release-Build** (`build.ps1`, auch in CI) sind getrennt: Der Build verwendet
+  ausschließlich die festgelegten Werte und bricht bei jeder Abweichung ab.
 
 ## 2. Werkzeuge für einen lokalen Build
 
 | Werkzeug | Wofür | Bezug |
 |---|---|---|
 | Windows 10/11 x64 | Build und Test | – |
-| Windows PowerShell 5.1 | alle Skripte (ist in Windows enthalten) | – |
-| `curl.exe` | Downloads (seit Windows 10 1803 enthalten) | – |
+| Windows PowerShell 5.1, `curl.exe`, `tar.exe` | Skripte, Downloads, Entpacken | in Windows enthalten |
+| GCC/MinGW-w64 (WinLibs) | Perl kompilieren | lädt `build-perl.ps1` selbst (276 MB, entpackt über 1 GB) |
 | Inno Setup (Version siehe `config\upstream.json` → `innoSetup`) | Installer kompilieren | `scripts\install-build-tools.ps1` installiert die festgelegte Version ohne Adminrechte und prüft SHA-256 + Signatur |
-| `gpgv.exe` | nur für `update-upstream.ps1` (Signaturprüfung) | in **Git für Windows** enthalten (`C:\Program Files\Git\usr\bin\gpgv.exe`) |
 | MiKTeX | nur für LaTeX-Tests | <https://miktex.org/download> |
 | Git | Versionsverwaltung | <https://git-scm.com> |
 
@@ -100,6 +110,10 @@ powershell -ExecutionPolicy Bypass -File scripts\install-build-tools.ps1
 `-ExecutionPolicy Bypass` gilt nur für diesen einen Aufruf und ändert keine
 Systemeinstellung.
 
+**Ordner:** Das Repository muss in einem Ordner **ohne Leerzeichen, Umlaute und
+Sonderzeichen** liegen, weil Perls Makefile das nicht verträgt. Das Skript prüft das.
+Rechnen Sie mit einigen GB Platz in `work\`. Der Ordner kann jederzeit gelöscht werden.
+
 `build.ps1` kompiliert nur mit genau der festgelegten Inno-Setup-Version. Ist
 eine andere installiert (z. B. Inno Setup 6 auf GitHub-Runnern), bricht der
 Build mit „Falsche Inno-Setup-Version“ ab. Abhilfe: `install-build-tools.ps1`
@@ -107,20 +121,22 @@ ausführen; es installiert nach `%LOCALAPPDATA%\Programs\Inno Setup <Hauptversio
 und dieser Ort wird bevorzugt. Wer bewusst eine neue Inno-Setup-Version
 einsetzt, trägt sie in `config\upstream.json` → `innoSetup` ein (URL, SHA-256).
 
-## 3. Versionen: drei verschiedene Nummern
+## 3. Versionen: zwei verschiedene Nummern
 
 | Was | Wo | Beispiel | Wer ändert sie |
 |---|---|---|---|
 | **Installer-Projekt** (SemVer `MAJOR.MINOR.PATCH`) | `config\project.json` → `version` | `1.0.0` | Sie, bei jedem Release |
-| **Perl** | ergibt sich aus dem Upstream-Archiv; `config\upstream.json` → `texlive.expectedPerlVersion` | `5.42.0` | `update-upstream.ps1` |
-| **TeX Live / Upstream-Archiv** | `config\upstream.json` → `texlive.release`, `snapshot`, `sha256` | `2026`, `20260301` | `update-upstream.ps1` |
+| **Perl** | `config\upstream.json` → `perl.version` | `5.44.0` | `update-upstream.ps1` |
+
+Die Compiler-Version (`config\upstream.json` → `compiler`) steht nicht im Dateinamen,
+aber in der installierten `README.txt` und in `Perl4LaTeX-Installer.json`.
 
 Regeln für die Projektversion:
 * **PATCH** (1.0.0 → 1.0.1): Fehlerbehebung am Installer, gleiche Perl-Version.
-* **MINOR** (1.0.x → 1.1.0): neue TLPerl-/Perl-Version oder neue Funktion.
+* **MINOR** (1.0.x → 1.1.0): neue Perl-Version oder neue Funktion.
 * **MAJOR** (1.x → 2.0.0): Änderungen, bei denen Anwender etwas anders machen müssen.
 
-Dateiname des Installers: `TLPerl-Setup-<Projekt>-perl<Perl>-tl<TeX Live>-x64.exe`.
+Dateiname des Installers: `Perl4LaTeX-Setup-<Projekt>-perl<Perl>-x64.exe`.
 
 **Die `appId` in `config\project.json` darf nie geändert werden.** Daran erkennt
 Windows, dass eine neue Version ein Upgrade der alten ist (ein einziger Eintrag
@@ -130,107 +146,99 @@ in „Installierte Apps“).
 
 **Notwendig:**
 * Eine neue Latexmk-Version (über MiKTeX-Updates) braucht ein Perl-Modul oder
-  eine Perl-Version, die TLPerl nicht hat (Test `I9`/`L1` schlagen fehl).
+  eine Perl-Version, die Perl4LaTeX nicht hat (Tests `I9`/`L1` schlagen fehl).
 * Eine Sicherheitslücke in Perl, die bei der Nutzung relevant ist (Latexmk
-  verarbeitet nur lokale Dateien des Anwenders – Risiko meist gering).
-  Informationsquelle: <https://www.cve.org> (Suche „perl“), `perldelta` neuer
-  Perl-Versionen.
+  verarbeitet nur lokale Dateien des Anwenders, das Risiko ist meist gering).
+  Informationsquellen: <https://www.cve.org> (Suche „perl“) und `perldelta` neuer
+  Perl-Versionen unter <https://perldoc.perl.org/>.
 * Ein Fehler im Installer.
 
-**Sinnvoll:** einmal pro Jahr nach dem TeX-Live-Release (meist März/April), damit
-die enthaltene Perl-Version nicht zu alt wird.
+**Sinnvoll:** etwa einmal pro Jahr. Perl veröffentlicht meist im Frühsommer eine
+neue stabile Reihe (5.42, 5.44, …). Warten Sie ruhig die erste Fehlerkorrektur
+(5.46.1 statt 5.46.0) ab.
 
-**Nicht nötig:** bei jeder kleinen Änderung im TeX-Live-`tlnet`. Solange
+**Nicht nötig:** jede kleine Perl-Version und jede neue Compiler-Version. Solange
 Latexmk funktioniert, kann eine Version jahrelang unverändert bleiben.
 
-## 5. Erkennen, dass eine neue TLPerl-Version verfügbar ist
+**Compiler wechseln** nur mit Grund: eine neue Perl-Version lässt sich mit dem
+alten nicht bauen, ein Fehler im Compiler ist behoben, oder das festgelegte Paket
+ist nicht mehr herunterladbar.
+
+## 5. Erkennen, dass eine neue Perl-Version verfügbar ist
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -CheckOnly
 ```
 
-Das Skript lädt den **aktuellen** TeX-Live-Netzwerkinstaller von einem festen
-Mirror, prüft dessen GPG-Signatur und vergleicht die enthaltene Perl-Version und
-das TeX-Live-Jahr mit `config\upstream.json`. Ausgabe entweder
-„Keine neue Perl-Version“ oder „NEUE VERSION VERFÜGBAR“.
+Das Skript liest die Versionsliste auf `www.cpan.org` und die WinLibs-Releases auf
+GitHub und vergleicht beides mit `config\upstream.json`. Es ändert nichts.
+Ausgabe: „Perl ist aktuell“ oder „NEUE PERL-VERSION VERFUEGBAR“.
 
-Zusätzlich hilfreich: die TeX-Live-Neuigkeiten (<https://tug.org/texlive/>) und
-die Ankündigung jedes Jahres-Releases (meist im Frühjahr).
+Stabile Perl-Versionen haben eine **gerade** zweite Zahl (5.42, 5.44). Ungerade
+(5.43, 5.45) sind Entwicklerversionen und werden ignoriert.
 
 ## 6. Update durchführen
 
-### 6.1 Woher kommt das neue Archiv?
-
-Verwenden Sie **nie** die URL des aktuellen `tlnet` als festgelegte Quelle – diese
-Datei wird ständig ersetzt. Geeignet sind dauerhaft archivierte Dateien im
-TUG-„historic“-Archiv:
-
-| Situation | Dauerhafte URL (Beispiel Jahr 2027) |
-|---|---|
-| Kurz nach einem neuen TeX-Live-Release | `…/historic/systems/texlive/2027/install-tl.zip` (Release-Schnappschuss) |
-| Nachdem das Jahr eingefroren wurde (ca. ein Jahr später) | `…/historic/systems/texlive/2027/tlnet-final/install-tl.zip` (mit eigener signierter Prüfsumme) |
-
-Mirrors des historic-Archivs (beide verwenden):
-* `https://ftp.tu-chemnitz.de/pub/tug/historic/systems/texlive/<Jahr>/…`
-* `https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/<Jahr>/…`
-
-Im Browser prüfen, ob die Datei existiert (Verzeichnis öffnen).
-
-### 6.2 Prüfsumme ermitteln und Authentizität prüfen
+### 6.1 Neue Version eintragen
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 `
-  -Url https://ftp.tu-chemnitz.de/pub/tug/historic/systems/texlive/2027/install-tl.zip `
-  -MirrorUrls https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2027/install-tl.zip
+powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1           # nur anzeigen
+powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -Write    # eintragen
 ```
 
-Das Skript
-1. lädt die Datei von allen angegebenen Mirrors und verlangt, dass alle Kopien
-   bitidentisch sind,
-2. berechnet SHA-256 und Größe,
-3. prüft die Authentizität:
-   * **direkt**, wenn neben der Datei `install-tl.zip.sha512` und
-     `install-tl.zip.sha512.asc` liegen (bei `tlnet-final`), oder
-   * **indirekt**: der Inhalt von `tlpkg/tlperl` muss dateiweise identisch sein
-     mit dem im aktuellen, GPG-signierten `tlnet`-Installer,
-4. ermittelt Schnappschuss-Datum, TeX-Live-Jahr, Perl-Version, Architektur und
-   Dateianzahl von `tlpkg/tlperl`,
-5. zeigt die neuen Werte für `config\upstream.json` an.
+Weitere Schalter: `-PerlVersion 5.44.1` für eine bestimmte Version, `-Compiler`,
+um auch den Compiler auf das neueste WinLibs-Paket umzustellen.
 
-Erst wenn alles passt, mit `-Write` die Konfiguration schreiben (gleicher Aufruf
-plus `-Write`). Ohne bestätigte Authentizität verweigert das Skript das
-Schreiben.
+### 6.2 Woher kommen Prüfsumme und Vertrauen?
 
-**Wenn die indirekte Prüfung fehlschlägt** (TeX Live hat TLPerl nach dem
-Schnappschuss aktualisiert): entweder warten, bis `tlnet-final` verfügbar ist,
-oder beim TL-Release-Schnappschuss des Folgejahres bleiben. Das Wartungswerkzeug
-startet Perl erst nach erfolgreicher Prüfung. Das gilt auch für `-CheckOnly`.
-Ein fehlender Schlüsselprüfer oder eine ungültige Referenz beendet den Lauf.
+* **Perl:** Das Skript holt die SHA-256 von `www.cpan.org` und unabhängig davon von
+  metaCPAN, lädt den Quellcode und vergleicht alle drei Werte. Das ist **keine**
+  kryptografische Signaturprüfung, sondern ein Abgleich zweier Quellen.
+* **Compiler:** Verglichen werden die von GitHub berechnete Prüfsumme, die
+  `.sha256`-Datei des Anbieters und der eigene Download.
 
-**Der TeX-Live-Schlüssel:** liegt in `config\texlive-signing-key.asc`, der
-erwartete Fingerabdruck in `config\upstream.json` → `texliveSigningKey`.
-Der Signatur-Unterschlüssel läuft jeweils nach gut einem Jahr ab und wird von
-TeX Live verlängert. Meldet `gpgv` „key expired“, aktualisieren Sie die Datei:
-1. Aus einem frisch geladenen `install-tl.zip` den Ordner `tlpkg/gpg` entpacken.
-2. `gpg --homedir <leerer Ordner> --import tlpkg/gpg/pubring.gpg`
-3. `gpg --homedir <…> --armor --export C78B82D8C79512F79CC0D7C80D5E5D9106BAB6BC > config\texlive-signing-key.asc`
-4. Fingerabdruck **unverändert**? Dann ist alles in Ordnung. Hat sich der
-   Primärschlüssel geändert, den neuen Fingerabdruck über eine unabhängige
-   Quelle bestätigen (<https://tug.org/texlive/gpg.html> im Browser), bevor Sie
-   `fingerprint` ändern.
+Weichen die Werte ab, bricht das Skript ab. Dann **nichts** von Hand eintragen,
+sondern einige Tage später erneut versuchen und die Ursache klären.
 
-### 6.3 Welche Konfigurationsdatei?
+### 6.3 Was ist von Hand anzupassen?
 
-* `config\upstream.json` → Abschnitt `texlive` (schreibt `update-upstream.ps1`).
-* `config\project.json` → `version` erhöhen (Hand).
-* `CHANGELOG.md` → neuen Abschnitt schreiben (Hand).
+* `config\project.json` → `version` erhöhen.
+* `CHANGELOG.md` → neuen Abschnitt schreiben.
+* `licenses\THIRD-PARTY-NOTICES.md` → Perl-Version, URL und SHA-256, ggf. Compiler.
+* `licenses\perl\` → `Artistic` und `Copying` mit dem neuen Quellarchiv vergleichen
+  (ändern sich praktisch nie), ebenso den Lizenzabschnitt in dessen `README`.
+* Zusatzmodule für latexindent (`config\upstream.json` → `modules`): `-CheckOnly` zeigt
+  neue Versionen an. Eine Aktualisierung ist nur nötig, wenn latexindent sie verlangt.
+  Version, Dateiname, URLs, Größe und SHA-256 von Hand eintragen; die Prüfsumme nennt
+  `https://fastapi.metacpan.org/v1/download_url/<Modul>` (`checksum_sha256`). Nur Module aus
+  reinem Perl sind möglich. Lizenztext in `licenses\modules\` und Versionen in
+  `THIRD-PARTY-NOTICES.md` und `CHANGELOG.md` anpassen.
+* Neue Compiler-Version? → Texte in `licenses\compiler\` mit dem Compiler-Paket
+  vergleichen.
 * Neue Latexmk-Module? → `config\required-perl-modules.txt` (siehe Abschnitt 8).
-* Perl-Quellcode-Hinweis in `licenses\THIRD-PARTY-NOTICES.md` an die neue
-  Perl-Version anpassen (URL + SHA-256 von
-  `https://www.cpan.org/src/5.0/perl-X.Y.Z.tar.gz.sha256.txt`).
-* Für den Upgrade-Test: `tests\upgrade-baseline\upstream-*.json` kann auf die
-  **bisherige** Version zeigen (einfach die alte `config\upstream.json` dorthin
-  kopieren und `_comment` anpassen).
+* `docs\LICENSING.md` und `docs\RESEARCH.md`: genannte Versionen anpassen.
+* Upgrade-Test: `tests\upgrade-baseline\upstream-*.json` kann auf die
+  **bisherige** Version zeigen (alte `config\upstream.json` dorthin kopieren,
+  `_comment` anpassen).
+
+### 6.4 Perls eigene Testsuite
+
+Bei jeder neuen Perl- oder Compiler-Version einmal ausführen:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-perl.ps1 -RunPerlTests
+```
+
+Das baut Perl neu und startet rund 2900 Testdateien. Am 31.12.2026 dauerte das
+etwa eine halbe Stunde. Währenddessen den Rechner möglichst nicht stark belasten,
+weil einige Tests Zeiten messen. Das Protokoll liegt als `test.log` in
+`work\perl-build\<Version>-<Kennung>\`. `build.ps1` verwendet danach genau dieses
+geprüfte Perl.
+
+Schlagen einzelne Tests fehl: Test zuerst wiederholen. Danach im Protokoll nachsehen,
+ob er Netzwerk, Uhrzeit oder Dateirechte betrifft (oft eine Eigenheit des
+Rechners), und unter <https://github.com/Perl/perl5/issues> nach dem Testnamen suchen.
+Das Ergebnis im Testbericht festhalten.
 
 ## 7. Neuen Installer bauen
 
@@ -238,22 +246,26 @@ TeX Live verlängert. Meldet `gpgv` „key expired“, aktualisieren Sie die Dat
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
-Ergebnis: `dist\TLPerl-Setup-….exe` und `dist\TLPerl-Setup-….exe.sha256`.
-Downloads werden in `work\downloads` zwischengespeichert (Prüfsumme wird bei
-jeder Verwendung erneut geprüft). `work\` und `dist\` sind von Git ausgenommen.
+Ergebnis: `dist\Perl4LaTeX-Setup-….exe` und `dist\Perl4LaTeX-Setup-….exe.sha256`.
+Der erste Lauf lädt rund 300 MB und kompiliert Perl; weitere Läufe verwenden das
+fertige Perl wieder. Downloads werden in `work\downloads` zwischengespeichert
+(Prüfsumme wird bei jeder Verwendung erneut geprüft). `work\` und `dist\` sind von
+Git ausgenommen.
 
 Nützliche Optionen:
-* `-SkipFetch` – vorhandenes `work\stage` wiederverwenden (nur beim Arbeiten am
+* `-SkipStage` – vorhandenes `work\stage` wiederverwenden (nur beim Arbeiten am
   `.iss`, **nicht** für Releases).
 * `-VersionOverride 0.9.0` – andere Installer-Version (nur Tests).
 * `-UpstreamConfig <Datei>` – andere Upstream-Konfiguration (nur Tests).
-* Meldung „Belegter Ordner ohne passende Staging-Markierung“: `work\stage` stammt
-  von einem Build vor dem Review vom 23.12.2026 oder das Repository wurde
-  verschoben. Den Ordner löschen (er wird bei jedem Build neu erzeugt).
 * `-StageDir <Ordner>` – neuer, leerer oder bereits vom Build markierter
   Arbeitsordner. Die Markierung bindet ihn an seinen absoluten Pfad.
   Beim Test eines solchen Builds denselben Ordner an `test.ps1 -StageDir` übergeben.
 * `-SignToolCommand '…'` – signieren (Abschnitt 14).
+* `build-perl.ps1 -Force` – Perl neu kompilieren, auch wenn ein Paket vorhanden ist.
+
+Meldung „Belegter Ordner ohne passende Staging-Markierung“: Das Repository wurde
+verschoben, oder in `work\stage` liegt etwas Fremdes. Inhalt ansehen, dann den
+Ordner löschen; er wird bei jedem Build neu erzeugt.
 
 Der Installer liefert Exitcode 10, wenn nach dem Kopieren der Perl-Selbsttest
 oder das Schreiben des Benutzer-PATH fehlschlägt. Die Dateien bleiben installiert
@@ -261,9 +273,9 @@ und können regulär deinstalliert werden. Bei fehlgeschlagenem Selbsttest fügt
 das Setup keinen PATH-Eintrag hinzu.
 
 Hinweis zur Reproduzierbarkeit: Die **Eingaben** sind vollständig festgelegt
-(Archiv-SHA-256, Inno-Setup-Version + SHA-256). Die erzeugte `.exe` ist nicht
-bitgenau reproduzierbar (Inno Setup bettet u. a. Zeitstempel ein); ihr Inhalt
-(`perl\…`) ist es – das prüft Test `I5`.
+(SHA-256 von Quellcode, Compiler und Inno Setup). Die Ergebnisse sind nicht
+bitgenau reproduzierbar, weil Perl und Inno Setup Zeitstempel einbetten. Dass der
+Installer genau das geprüfte Perl enthält, prüft Test `I5`.
 
 ## 8. Kompatibilität mit MiKTeX und Latexmk prüfen
 
@@ -277,7 +289,7 @@ bitgenau reproduzierbar (Inno Setup bettet u. a. Zeitstempel ein); ihr Inhalt
    Neue Module in `config\required-perl-modules.txt` aufnehmen. Bei einer
    systemweiten MiKTeX-Installation liegt `latexmk.pl` unter
    `C:\Program Files\MiKTeX\scripts\latexmk\`.
-3. `scripts\test.ps1` ausführen (Tests `I9`, `L1`–`L7`).
+3. `scripts\test.ps1` ausführen (Tests `I9`, `L1`–`L8`).
 
 ## 9. Installations-, Upgrade- und Deinstallationstests
 
@@ -288,20 +300,18 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -PreviousInstaller <al
 * **Vorsicht:** Der Test installiert/deinstalliert wirklich (für Ihr
   Benutzerkonto) und verändert vorübergehend Ihren Benutzer-PATH. Der
   ursprüngliche Wert wird in `work\tests\path-backup.txt` gesichert und am Ende
-  exakt wiederhergestellt. Ist TLPerl bei Ihnen bereits installiert, bricht der
+  exakt wiederhergestellt. Ist Perl4LaTeX bei Ihnen bereits installiert, bricht der
   Test ab (er fasst keine echte Installation an). Am bequemsten in der
   **Windows-Sandbox** oder einer VM testen.
 * Einen „alten“ Installer für den Upgrade-Test erhalten Sie
   * vom letzten GitHub-Release, oder
   * per Build mit der Baseline-Konfiguration:
     ```powershell
-    powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -UpstreamConfig tests\upgrade-baseline\upstream-tl2025.json -VersionOverride 0.9.0 -StageDir work\stage-baseline -OutputDir work\baseline-dist
+    powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -UpstreamConfig tests\upgrade-baseline\upstream-perl5.42.json -VersionOverride 0.9.0 -StageDir work\stage-baseline -OutputDir work\baseline-dist
     ```
-    **Danach** den aktuellen Installer erneut bauen (`build.ps1`), weil der Test
-    den Installer mit `work\stage` vergleicht.
-* Weitere Schalter: `-DefaultInstallDir` (in `%LOCALAPPDATA%\TLPerl` statt in
+* Weitere Schalter: `-DefaultInstallDir` (in `%LOCALAPPDATA%\Perl4LaTeX` statt in
   einen Testordner mit Umlauten), `-OtherPerlDir C:\Strawberry\perl\bin`
-  (echtes Strawberry Perl statt Simulation), `-Suite Static,Fetch` (ohne
+  (echtes Strawberry Perl statt Simulation), `-Suite Static,Stage` (ohne
   Installation), `-SkipLatex`.
 * Ergebnis: Konsole + `work\test-results\test-report-*.md`.
 
@@ -348,19 +358,24 @@ Windows-Sandbox: „Windows-Features aktivieren oder deaktivieren“ →
 * Ein fehlerhaftes Release auf GitHub als „Pre-release“ markieren oder löschen
   und im CHANGELOG vermerken.
 
-## 12. Wenn TeX Live die Struktur ändert
+## 12. Wenn der Perl-Build fehlschlägt
 
-Symptome und Abhilfe (alle Prüfungen brechen mit einer klaren Meldung ab):
+Alle Prüfungen brechen mit einer klaren Meldung ab. Protokolle (`compile.log`,
+`test.log`, `install.log`) liegen in `work\perl-build\<Version>-<Kennung>\`.
 
 | Meldung | Ursache | Abhilfe |
 |---|---|---|
-| `Unerwartete Archivstruktur: erwartet genau einen Wurzelordner` | ZIP-Aufbau geändert | `Get-ZipRootFolder` in `scripts\lib\common.ps1` anpassen |
-| `Das Archiv enthaelt keinen Ordner 'tlpkg/tlperl'` | TLPerl verschoben | `texlive.tlperlSubdir` in `config\upstream.json` anpassen (Inhalt mit `Expand-Archive` ansehen) |
-| `Unerwartete Dateianzahl` | Dateien hinzugekommen/entfallen | Ursache ansehen (Diff der Dateilisten); wenn plausibel, `update-upstream.ps1` erneut laufen lassen |
-| `Pflichtdatei fehlt: perl\bin\perl5xx.dll` / `vcruntime140*.dll` | DLL-Namen geändert (z. B. anderer Compiler) | Liste `$requiredFiles` in `scripts\fetch-tlperl.ps1` anpassen |
-| `Modulpruefung fehlgeschlagen` | Modul entfernt | prüfen, ob Latexmk es wirklich braucht; ggf. andere Quelle erwägen |
-| `Perl-Architektur … entspricht nicht` | z. B. ARM64-native Build | `expectedArchname` und Installer-Architektur (`.iss`: `ArchitecturesAllowed`) prüfen |
-| TeX Live liefert kein TLPerl mehr | grundlegende Änderung | Alternative: `archive/tlperl.windows.tar.xz` aus tlnet (Inhalt identisch, xz-Entpacker nötig) oder Strawberry Perl Portable – Architekturentscheidung neu treffen |
+| Download schlägt fehl oder Prüfsumme falsch | Datei verschoben, ersetzt oder beschädigt | URL im Browser prüfen; bei Perl steht eine zweite Quelle in `perl.urls`. Fehlt das WinLibs-Paket dauerhaft: `update-upstream.ps1 -Compiler` |
+| `Perl laesst sich nur in einem Ordner ohne Leerzeichen … bauen` | Repository liegt in einem ungeeigneten Ordner | Repository verschieben, z. B. nach `D:\git\…` |
+| `Schritt 'compile' fehlgeschlagen` | neue Perl- und alte Compiler-Version passen nicht zusammen, oder der Virenscanner blockiert | Ende des Protokolls lesen; `README.win32` im Quellarchiv nennt die unterstützten GCC-Versionen; ggf. Compiler aktualisieren |
+| `win32\GNUmakefile fehlt im Quellcode` | Perl hat den Windows-Build umgebaut | `README.win32` des neuen Quellarchivs lesen, `build-perl.ps1` anpassen |
+| `Unerwarteter Aufbau: Config…` | Perl schreibt seine Konfigurationsdateien anders | `scripts\lib\relocate-config.pl` anpassen |
+| `Es werden DLLs benoetigt, die nicht zu Windows gehoeren` | statisches Linken hat nicht gegriffen, oder Perl nutzt eine weitere Windows-DLL | genannte DLL prüfen. Stammt sie vom Compiler: `LINK_DBG` in `build-perl.ps1` gegen das neue Makefile prüfen. Gehört sie sicher zu Windows 10: in `scripts\lib\check-imports.pl` ergänzen |
+| `Spur des Build-Rechners` | Perl speichert einen weiteren Pfad oder Namen | `relocate-config.pl` bzw. `$buildEnv` in `build-perl.ps1` ergänzen |
+| `Modulpruefung fehlgeschlagen` | Modul gehört nicht mehr zu Perl | prüfen, ob Latexmk es wirklich braucht; sonst bei der bisherigen Perl-Version bleiben |
+
+Im Notfall bleibt die bisherige Version einfach bestehen: Ein funktionierendes Perl
+muss nicht aktualisiert werden.
 
 ## 13. GitHub Actions
 
@@ -395,7 +410,7 @@ pushen (`git push`).
    zeigt die einzelnen Schritte. Der Lauf bricht spätestens nach 120 Minuten
    ab (`timeout-minutes` in `build.yml`).
 5. Ergebnis: grüner Haken = alles bestanden. Unten auf der Seite des Laufs
-   unter **Artifacts** liegen `tlperl-installer` (Installer + `.sha256`) und
+   unter **Artifacts** liegen `perl4latex-installer` (Installer + `.sha256`) und
    `test-report` (Testbericht).
 
 **Auf der Kommandozeile** (GitHub CLI `gh`, im Projektordner):
@@ -435,9 +450,11 @@ gh run download <Lauf-ID>                # Artefakte herunterladen
 Ablauf auf `windows-2025`:
 
 1. Bei Tags: prüft, ob Tag = `config\project.json`-Version.
-2. Cache für `work\downloads` (Schlüssel = Hash der Upstream-Konfiguration).
+2. Cache für `work\downloads` und das gebaute Perl. Bei Versions-Tags wird Perl
+   immer frisch gebaut.
 3. `install-build-tools.ps1` (Inno Setup, Hash + Signatur geprüft).
-4. `build.ps1` (aktueller Installer) und Baseline-Build für den Upgrade-Test.
+4. `build.ps1` (kompiliert Perl, baut den Installer) und Baseline-Build mit einem
+   älteren Perl für den Upgrade-Test.
 5. Entfernt alle Ordner mit `perl.exe` aus dem **System**-PATH des Runners
    (die Runner-Images enthalten Strawberry Perl) – nur so ist „kein Perl
    vorhanden“ prüfbar. Strawberry wird danach im Test `P1` als „anderes Perl“
@@ -449,7 +466,7 @@ Ablauf auf `windows-2025`:
    SHA-256 von dieser Seite in `miktex.json` übernehmen. Anschließend
    aktualisiert das Skript MiKTeX auf den aktuellen Paketstand (inkl. Latexmk).
 7. `test.ps1 -RequireLatex` mit Upgrade- und Strawberry-Test.
-8. Artefakte: `tlperl-installer` (exe + sha256), `test-report`.
+8. Artefakte: `perl4latex-installer` (exe + sha256), `test-report`.
 9. Bei Tags: Job `release` legt einen **Entwurf** an.
 
 Einschränkung: Der Runner-Benutzer ist Administrator; der Test „ohne
@@ -494,18 +511,20 @@ Signaturverfahren des Anbieters als Schritt einfügen und `-SignToolCommand`
 
 | Pfad | Zweck |
 |---|---|
-| `config\upstream.json` | **zentrale** Upstream-Konfiguration (TeX-Live-Archiv, Inno Setup, Schlüssel) |
+| `config\upstream.json` | **zentrale** Upstream-Konfiguration (Perl, Zusatzmodule, Compiler, Inno Setup) |
 | `config\project.json` | Projektversion, `appId`, Herausgeber |
-| `config\required-perl-modules.txt` | Module, die TLPerl enthalten muss |
-| `config\texlive-signing-key.asc` | öffentlicher TeX-Live-Schlüssel |
-| `installer\tlperl.iss` | Inno-Setup-Skript (Oberfläche, PATH-Logik, Prüfungen) |
+| `config\required-perl-modules.txt` | Module, die das Perl enthalten muss |
+| `installer\perl4latex.iss` | Inno-Setup-Skript (Oberfläche, PATH-Logik, Prüfungen) |
 | `installer\README-installed.txt` | Vorlage für die mitinstallierte README |
 | `scripts\install-build-tools.ps1` | Inno Setup installieren |
-| `scripts\fetch-tlperl.ps1` | Archiv laden, prüfen, TLPerl extrahieren |
+| `scripts\build-perl.ps1` | Perl aus dem Quellcode bauen |
+| `scripts\stage-perl.ps1` | gebautes Perl prüfen, Lizenzen dazulegen |
 | `scripts\build.ps1` | Gesamtbuild |
 | `scripts\test.ps1` | automatisierte Tests |
-| `scripts\update-upstream.ps1` | neue Upstream-Version ermitteln/prüfen |
+| `scripts\update-upstream.ps1` | neue Versionen ermitteln, prüfen, eintragen |
 | `scripts\lib\common.ps1` | gemeinsame Funktionen |
+| `scripts\lib\relocate-config.pl` | macht das gebaute Perl verschiebbar |
+| `scripts\lib\check-imports.pl` | prüft, dass nur Windows-eigene DLLs benötigt werden |
 | `tests\latex\` | Testdokumente |
 | `tests\upgrade-baseline\` | ältere Upstream-Konfiguration für Upgrade-Tests |
 | `tests\ci\install-miktex.ps1`, `tests\ci\miktex.json` | MiKTeX für CI (festgelegte Version + SHA-256) |
@@ -520,9 +539,9 @@ stellt das in VS Code ein; Test `S3` prüft es.
 ## 16. Release-Checkliste
 
 - [ ] `update-upstream.ps1 -CheckOnly` ausgeführt; ggf. Update nach Abschnitt 6
-- [ ] Authentizität bestätigt (Ausgabe von `update-upstream.ps1`, Feld `verification`)
+- [ ] Neue Perl- oder Compiler-Version: `build-perl.ps1 -RunPerlTests` bestanden
 - [ ] `config\project.json` → `version` erhöht (SemVer), `appId` **unverändert**
-- [ ] `licenses\THIRD-PARTY-NOTICES.md` an Perl-Version angepasst (Quellcode-URL, SHA-256)
+- [ ] `licenses\THIRD-PARTY-NOTICES.md` an Perl- und Compiler-Version angepasst
 - [ ] `config\required-perl-modules.txt` mit aktuellem `latexmk.pl` abgeglichen
 - [ ] `CHANGELOG.md` ergänzt
 - [ ] `scripts\build.ps1` erfolgreich

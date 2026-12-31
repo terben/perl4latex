@@ -2,29 +2,29 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/);
 Projektversionen nach [Semantic Versioning](https://semver.org/lang/de/).
-Jeder Eintrag nennt Projektversion, Perl-Version und Upstream-Archiv.
+Jeder Eintrag nennt Projektversion, Perl-Version und Compiler.
 
 ## [1.0.0] – noch nicht veröffentlicht
 
 Erste Version.
 
-* Perl 5.42.0 (MSWin32-x64-multi-thread) = `tlpkg/tlperl` aus TeX Live 2026,
-  Netzwerkinstaller-Schnappschuss `install-tl-20260301`
-  (SHA-256 `16894548ee3812727581dde08ceb7053d0e4a64bfdbdef2e9dd152930664de93`).
-* Benutzerbezogene Installation nach `%LOCALAPPDATA%\TLPerl` ohne Adminrechte,
+* Perl 5.44.0 (MSWin32-x64-multi-thread), aus dem unveränderten Quellcode gebaut
+  (SHA-256 `3b855066b92491cb40e86affb1ca57d1a388aa43e51b91c7806a32c2f65f96c3`)
+  mit WinLibs GCC 16.2.0 (MinGW-w64 14.0.0, UCRT). Es werden nur DLLs benötigt,
+  die zu Windows gehören.
+* Zusatzmodule YAML::Tiny 1.78, File::HomeDir 1.006 und File::Which 1.27, damit auch
+  `latexindent` (Formatieren von Dokumenten) funktioniert.
+* Benutzerbezogene Installation nach `%LOCALAPPDATA%\Perl4LaTeX` ohne Adminrechte,
   Benutzer-PATH-Eintrag, Erkennung anderer Perl-Installationen, Prüfung des
   Installationspfads (ANSI-Codepage, Länge, fremde Dateien), Selbsttest.
+* Upgrades prüfen Installationsort und Paketdateiliste, bevor sie das alte Perl
+  ersetzen. Das Setup nennt dabei die störende Datei und lässt sich nach einem
+  abgebrochenen Upgrade einfach erneut ausführen.
+* Die Deinstallation entfernt nur eigene Dateien und höchstens den selbst
+  ergänzten PATH-Eintrag.
+* Setup meldet Fehler beim Selbsttest oder Schreiben des PATH mit Exitcode 10.
 * Deutsch/Englisch.
 * Herausgeber und Copyright-Inhaber: Thomas Erben.
-* Wartungswerkzeug prüft Referenz und Kandidat vor der ersten Perl-Ausführung.
-* Build schützt belegte Staging-Ordner. Upgrades prüfen Installationsort und
-  Paketdateiliste, bevor sie die alte Laufzeit ersetzen. Das Setup nennt
-  dabei die störende Datei und lässt sich nach einem abgebrochenen Upgrade
-  einfach erneut ausführen.
-* Setup meldet Fehler beim Selbsttest oder Schreiben des PATH mit Exitcode 10.
-  Der Registry-Typ bleibt erhalten. Die Deinstallation entfernt höchstens einen
-  selbst ergänzten Eintrag. Der Hinweis auf anderes Perl berücksichtigt die Suchreihenfolge.
-* Tests für belegtes Staging, zusätzliche und veraltete Module, abgebrochenes
-  Upgrade, REG_SZ, nachträglich ergänzte
-  PATH-Einträge und fehlgeschlagenen Selbsttest. Die MiKTeX-Vorbereitung in CI
-  prüft den Exitcode jedes Aufrufs.
+
+Vor der ersten Veröffentlichung hieß das Projekt „TLPerl-Installer“ und verpackte
+TLPerl aus TeX Live. Gründe für den Wechsel: `docs/LICENSING.md`.

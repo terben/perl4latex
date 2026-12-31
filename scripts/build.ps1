@@ -1,21 +1,21 @@
 ﻿<#
 .SYNOPSIS
-    Baut den TLPerl-Installer vollstaendig: Beschaffung + Pruefung von TLPerl,
+    Baut den Perl4LaTeX-Installer vollstaendig: Perl kompilieren und pruefen,
     Inno-Setup-Kompilierung, SHA-256-Pruefsumme.
 
 .DESCRIPTION
     Schritte:
-      1. scripts\fetch-tlperl.ps1  (Download, Integritaetspruefung, Extraktion,
-         Versions- und Vollstaendigkeitspruefung, Lizenzdateien)
-      2. README.txt und TLPerl-Installer.json fuer die Installation erzeugen
+      1. scripts\stage-perl.ps1  (ruft build-perl.ps1 auf: Download, Pruefsummen,
+         Kompilieren; danach Pruefung von Version, DLLs, Modulen und Lizenzdateien)
+      2. README.txt und Perl4LaTeX-Installer.json fuer die Installation erzeugen
       3. Installer mit Inno Setup (ISCC.exe) kompilieren
       4. SHA-256-Pruefsumme des Installers schreiben
 
     Ergebnis in dist\:
-      TLPerl-Setup-<Projektversion>-perl<Perlversion>-tl<TeXLive>-x64.exe
-      TLPerl-Setup-<...>.exe.sha256
+      Perl4LaTeX-Setup-<Projektversion>-perl<Perlversion>-x64.exe
+      Perl4LaTeX-Setup-<...>.exe.sha256
 
-.PARAMETER SkipFetch
+.PARAMETER SkipStage
     Vorhandenes work\stage wiederverwenden (schneller beim Arbeiten am .iss).
     Fuer Release-Builds NICHT verwenden.
 
@@ -34,8 +34,7 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$SkipFetch,
-    [string]$ArchivePath,
+    [switch]$SkipStage,
     [string]$UpstreamConfig,
     [string]$OutputDir,
     [string]$VersionOverride,
@@ -52,13 +51,12 @@ if (-not $OutputDir) { $OutputDir = Join-Path $root 'dist' }
 if (-not $StageDir) { $StageDir = Join-Path $root 'work\stage' }
 
 # ---------------------------------------------------------------------------
-if ($SkipFetch -and (Test-Path -LiteralPath (Join-Path $StageDir 'upstream-info.json'))) {
-    Write-Step 'TLPerl-Beschaffung uebersprungen (-SkipFetch), verwende vorhandenes Staging'
+if ($SkipStage -and (Test-Path -LiteralPath (Join-Path $StageDir 'upstream-info.json'))) {
+    Write-Step 'Perl-Build uebersprungen (-SkipStage), verwende vorhandenes Staging'
 } else {
-    $fetchArgs = @{ StageDir = $StageDir }
-    if ($ArchivePath) { $fetchArgs.ArchivePath = $ArchivePath }
-    if ($UpstreamConfig) { $fetchArgs.UpstreamConfig = $UpstreamConfig }
-    & "$PSScriptRoot\fetch-tlperl.ps1" @fetchArgs | Out-Null
+    $stageArgs = @{ StageDir = $StageDir }
+    if ($UpstreamConfig) { $stageArgs.UpstreamConfig = $UpstreamConfig }
+    & "$PSScriptRoot\stage-perl.ps1" @stageArgs | Out-Null
 }
 $info = Read-JsonFile (Join-Path $StageDir 'upstream-info.json')
 
@@ -71,22 +69,22 @@ if ($version -notmatch '^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$') {
 $versionNumeric = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
 $guid = ([string]$project.appId).Trim('{', '}')
 if ($guid -notmatch '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$') { throw "Ungueltige appId in config\project.json: $($project.appId)" }
-$baseName = "TLPerl-Setup-$version-perl$($info.perlVersion)-tl$($info.texliveRelease)-$($project.architecture)"
+$baseName = "$($project.appName)-Setup-$version-perl$($info.perlVersion)-$($project.architecture)"
 Write-Info "Installer-Version: $version"
 Write-Info "Perl-Version:      $($info.perlVersion)"
-Write-Info "TeX Live:          $($info.texliveRelease) (Schnappschuss $($info.texliveSnapshot))"
+Write-Info "Compiler:          $($info.compiler)"
 Write-Info "Dateiname:         $baseName.exe"
 
 # ---------------------------------------------------------------------------
 Write-Step 'Installationsbegleitdateien erzeugen'
 $installInfo = [ordered]@{ installerVersion = $version }
 foreach ($p in $info.PSObject.Properties) { $installInfo[$p.Name] = $p.Value }
-[IO.File]::WriteAllText((Join-Path $StageDir 'TLPerl-Installer.json'), ($installInfo | ConvertTo-Json) + "`r`n", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText((Join-Path $StageDir 'Perl4LaTeX-Installer.json'), ($installInfo | ConvertTo-Json) + "`r`n", (New-Object Text.UTF8Encoding $false))
 
 $readme = [IO.File]::ReadAllText((Join-Path $root 'installer\README-installed.txt'), [Text.Encoding]::UTF8)
 $readme = $readme.Replace('@INSTALLER_VERSION@', $version).Replace('@PERL_VERSION@', $info.perlVersion).
-    Replace('@TL_RELEASE@', "$($info.texliveRelease) ($($info.texliveSnapshot))").
-    Replace('@UPSTREAM_URL@', $info.upstreamUrl).Replace('@UPSTREAM_SHA256@', $info.upstreamSha256)
+    Replace('@COMPILER@', $info.compiler).Replace('@PROJECT_URL@', $project.projectUrl).
+    Replace('@SOURCE_URL@', $info.perlSourceUrl).Replace('@SOURCE_SHA256@', $info.perlSourceSha256)
 [IO.File]::WriteAllText((Join-Path $StageDir 'README.txt'), $readme, (New-Object Text.UTF8Encoding $true))
 
 # Laengster relativer Pfad unterhalb des Installationsordners -> Pfadlaengen-Pruefung im Installer
@@ -120,7 +118,6 @@ $isccArgs = @(
     "/DAppPublisher=$($project.publisher)",
     "/DProjectUrl=$($project.projectUrl)",
     "/DPerlVersion=$($info.perlVersion)",
-    "/DTLRelease=$($info.texliveRelease)",
     "/DStageDir=$stageFull",
     "/DOutputDir=$OutputDir",
     "/DOutputBaseFilename=$baseName",
@@ -128,13 +125,13 @@ $isccArgs = @(
     "/DInnoVersionRequired=$innoVersion"
 )
 if ($SignToolCommand) {
-    $isccArgs += "/Stlperlsign=$SignToolCommand"
-    $isccArgs += '/DSignToolName=tlperlsign'
-    Write-Info 'Signierung aktiviert (SignTool tlperlsign).'
+    $isccArgs += "/Sperl4latexsign=$SignToolCommand"
+    $isccArgs += '/DSignToolName=perl4latexsign'
+    Write-Info 'Signierung aktiviert (SignTool perl4latexsign).'
 } else {
     Write-Info 'Keine Signierung (unsignierter Build).'
 }
-$isccArgs += (Join-Path $root 'installer\tlperl.iss')
+$isccArgs += (Join-Path $root 'installer\perl4latex.iss')
 
 $r = Invoke-Native -FilePath $iscc -Arguments $isccArgs
 if ($r.Output.Trim()) { Write-Host $r.Output }

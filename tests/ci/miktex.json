@@ -1,5 +1,5 @@
 {
-  "_comment": "NUR TESTUMGEBUNG (CI). MiKTeX ist kein Bestandteil des TLPerl-Installers. Das MiKTeX-Setup ist nicht Authenticode-signiert; die Integritaet wird ueber die auf https://miktex.org/download veroeffentlichte SHA-256 geprueft (abgeglichen am 2026-12-22). Bei neuer MiKTeX-Version: Dateiname, Groesse und SHA-256 von https://miktex.org/download uebernehmen.",
+  "_comment": "NUR TESTUMGEBUNG (CI). MiKTeX ist kein Bestandteil des Perl4LaTeX-Installers. Das MiKTeX-Setup ist nicht Authenticode-signiert; die Integritaet wird ueber die auf https://miktex.org/download veroeffentlichte SHA-256 geprueft (abgeglichen am 2026-12-22). Bei neuer MiKTeX-Version: Dateiname, Groesse und SHA-256 von https://miktex.org/download uebernehmen.",
   "version": "25.12",
   "fileName": "basic-miktex-25.12-x64.exe",
   "urls": [

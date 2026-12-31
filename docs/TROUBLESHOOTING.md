@@ -20,7 +20,7 @@ neu gestartete Programme weiter.
    ```powershell
    [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
    ```
-   Dort muss `…\TLPerl\perl\bin` stehen. Wenn nicht: Installer erneut ausführen.
+   Dort muss `…\Perl4LaTeX\perl\bin` stehen. Wenn nicht: Installer erneut ausführen.
 
 ## Es wird ein anderes Perl verwendet
 
@@ -32,10 +32,10 @@ Steht dort zuerst z. B. `C:\Strawberry\perl\bin\perl.exe`, wird dieses Perl
 verwendet. Das ist **beabsichtigt**: Der Installer deaktiviert keine vorhandenen
 Installationen. Meist funktioniert Latexmk auch damit – dann ist nichts zu tun.
 
-Soll stattdessen TLPerl verwendet werden:
+Soll stattdessen Perl4LaTeX verwendet werden:
 * Das andere Perl über **Einstellungen → Apps** deinstallieren, **oder**
 * in **Systemsteuerung → System → Erweiterte Systemeinstellungen →
-  Umgebungsvariablen** den TLPerl-Eintrag im Benutzer-`Path` nach oben
+  Umgebungsvariablen** den Perl4LaTeX-Eintrag im Benutzer-`Path` nach oben
   verschieben. Achtung: Einträge im **System**-`Path` (unterer Bereich) haben
   immer Vorrang vor dem Benutzer-`Path`; ein dort eingetragenes Perl lässt sich
   nur von einem Administrator verschieben.
@@ -47,27 +47,37 @@ Prompt“ gewählt wurde.
 ## Fehlermeldung „Can't locate … in @INC“
 
 * **Umgebungsvariable `PERL5LIB`** (oder `PERLLIB`, `PERL5OPT`) ist gesetzt,
-  meist von einer anderen Perl-Installation. Sie lenkt TLPerl auf fremde Module.
+  meist von einer anderen Perl-Installation. Sie lenkt Perl4LaTeX auf fremde Module.
   Prüfen: `Get-ChildItem Env:PERL*`. Lösung: Variable in den
   Umgebungsvariablen entfernen (wenn sie nicht mehr gebraucht wird).
-* **Installationsordner mit Sonderzeichen:** TLPerl funktioniert nicht in Ordnern
+* **Installationsordner mit Sonderzeichen:** Perl4LaTeX funktioniert nicht in Ordnern
   mit Zeichen, die Windows in der Systemcodepage nicht darstellen kann (z. B.
   griechische, kyrillische oder chinesische Zeichen in einem deutschen Windows).
-  Der Installer verhindert das; wählen Sie z. B. `C:\TLPerl`.
+  Der Installer verhindert das; wählen Sie z. B. `C:\Perl4LaTeX`.
+
+## Formatieren mit latexindent
+
+Perl4LaTeX enthält die Module, die **latexindent** braucht. In LaTeX Workshop ist das
+Formatieren ab Werk ausgeschaltet. Zum Einschalten in den VS-Code-Einstellungen
+`latex-workshop.formatting.latex` auf `latexindent` stellen, dann im Dokument
+**Umschalt+Alt+F** drücken.
+
+Erscheint `Can't locate YAML/Tiny.pm in @INC`, wird ein anderes Perl verwendet (siehe
+„Es wird ein anderes Perl verwendet“) oder `PERL5LIB` ist gesetzt.
 
 ## Der Installer lehnt den gewählten Ordner ab
 
 * „…enthält Zeichen, mit denen Perl … nicht umgehen kann“ → siehe oben, anderen
-  Ordner wählen (z. B. `C:\TLPerl`).
+  Ordner wählen (z. B. `C:\Perl4LaTeX`).
 * „…existiert bereits und enthält andere Dateien“ → Schutz vor dem
   Überschreiben fremder Dateien. Leeren oder neuen Ordner wählen.
-* „…enthält eine Datei oder einen Ordner, der nicht zu TLPerl gehört“ → Die
+* „…enthält eine Datei oder einen Ordner, der nicht zu Perl4LaTeX gehört“ → Die
   genannte Datei würde beim Aktualisieren gelöscht. Verschieben Sie sie an einen
-  Ort außerhalb des TLPerl-Ordners und starten Sie das Setup erneut.
-* „TLPerl ist bereits in einem anderen Ordner installiert“ → den genannten Ordner
-  wählen oder TLPerl zuerst über **Einstellungen → Apps** deinstallieren.
-* „…enthält eine TLPerl-Installation, die das Setup nicht aktualisieren kann“ →
-  TLPerl zuerst über **Einstellungen → Apps** deinstallieren, übrig gebliebene
+  Ort außerhalb des Perl4LaTeX-Ordners und starten Sie das Setup erneut.
+* „Perl4LaTeX ist bereits in einem anderen Ordner installiert“ → den genannten Ordner
+  wählen oder Perl4LaTeX zuerst über **Einstellungen → Apps** deinstallieren.
+* „…enthält eine Perl4LaTeX-Installation, die das Setup nicht aktualisieren kann“ →
+  Perl4LaTeX zuerst über **Einstellungen → Apps** deinstallieren, übrig gebliebene
   Dateien aus dem Ordner verschieben, Setup erneut starten.
 
 ## Windows SmartScreen / Virenscanner
@@ -79,11 +89,11 @@ Prompt“ gewählt wurde.
   ein Virenscanner `perl.exe` blockiert (in dessen Quarantäne nachsehen), oder
   `PERL5LIB` bzw. `PERL5OPT` ist gesetzt (siehe „Can't locate …“ oben).
   **Beheben Sie die Ursache und führen Sie den Installer danach erneut aus.**
-  Bei einer Erstinstallation steht TLPerl bis dahin nicht im PATH.
+  Bei einer Erstinstallation steht Perl4LaTeX bis dahin nicht im PATH.
 
 ## Latexmk läuft, aber Biber fehlt
 
-Biber gehört zu MiKTeX (nicht zu TLPerl). In der MiKTeX Console unter „Pakete“
+Biber gehört zu MiKTeX (nicht zu Perl4LaTeX). In der MiKTeX Console unter „Pakete“
 das Paket `biber` installieren bzw. „Fehlende Pakete automatisch installieren“
 aktivieren.
 

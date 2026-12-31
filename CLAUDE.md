@@ -1,90 +1,88 @@
-# Projekt: TLPerl Installer for Windows
+# Projekt: Perl4LaTeX
 
-## Aktueller Projektstand (Stand: 30.12.2026)
+## Aktueller Projektstand (Stand: 31.12.2026)
 
-Die ursprüngliche Aufgabenbeschreibung steht ab „Hintergrund“; am 30.12.2026
-wurde darin nur der Bezug auf das Lehrbuch entfernt.
-Dieser Abschnitt hält fest, was umgesetzt ist und was bis zum ersten Release fehlt.
+Perl4LaTeX ist ein kleines Perl für Windows, damit Latexmk mit MiKTeX und
+VS Code/LaTeX Workshop funktioniert. Bis zum 30.12.2026 hieß das Projekt
+„TLPerl-Installer“ und verpackte TLPerl aus TeX Live.
 
-### Erledigt
+Die ursprüngliche Aufgabenbeschreibung steht ab „Hintergrund“. **Sie ist
+in zwei Punkten überholt:** Statt TLPerl wird ein selbst gebautes Perl verpackt, und
+der Name (auch Ordner, Dateinamen) ist Perl4LaTeX. Alle übrigen Anforderungen
+(Installer-Verhalten, Tests, Doku, Freigabekriterien) gelten weiter.
 
-- Recherche abgeschlossen und dokumentiert: `docs/RESEARCH.md`, `docs/LICENSING.md`.
-- Vollständiges Projekt implementiert. Erster Commit `1a060a4` (Aufgabenbeschreibung, Autor: Projektbetreiber), danach `8f88501` (Projekt, Autor: Claude). Historie am 23.12.2026 umgeschrieben; die alten Commit-IDs gibt es nicht mehr.
+### Hier weitermachen
+
+Der Umbau liegt auf dem Branch `perl4latex`. Installer, Skripte, Tests und Dokumentation sind umgestellt und lokal getestet. Als Nächstes:
+
+1. Projektbetreiber sieht sich das Ergebnis an; dann Branch in `main` übernehmen.
+2. GitHub-Repository umbenennen (`tlperl-installer` → z. B. `perl4latex`), falls
+   gewünscht. Dann `projectUrl` in `config/project.json` und die Links in `README.md`,
+   `docs/` und `licenses/THIRD-PARTY-NOTICES.md` anpassen und neu bauen.
+3. Manuelle Tests 1–3 aus „Noch offen“ durchführen.
+4. Veröffentlichung nach dem gleichnamigen Abschnitt.
+5. Antwort an die Liste `tex-live@tug.org` entwerfen (Karl Berry, Yukimasa Morimi),
+   mit den Erfahrungen aus dem MinGW-Build. Der Projektbetreiber sendet sie selbst.
+
+`antwort.md` im Hauptordner enthält private E-Mails: **nicht committen**.
+
+### Umgesetzt
+
+- Perl 5.44.0 wird aus dem unveränderten CPAN-Quellcode mit WinLibs GCC 16.2.0
+  (MinGW-w64, UCRT) gebaut, Laufzeitbibliotheken statisch eingebunden. Nur DLLs, die zu
+  Windows gehören. Alle Versionen und Prüfsummen: `config/upstream.json`.
+- Skripte: `install-build-tools.ps1` (Inno Setup) → `build.ps1`, das
+  `build-perl.ps1` (kompilieren) und `stage-perl.ps1` (prüfen, Lizenzen) aufruft →
+  `test.ps1`. Wartung: `update-upstream.ps1`. Beschreibung: `docs/MAINTENANCE.md`.
+- Installer: `installer/perl4latex.iss`, Inno Setup 7.1.1, AppId
+  `{9B5C1498-2815-4BCB-9B30-BD5D00CE24CD}` (**niemals ändern**; am 31.12.2026 mit dem
+  neuen Namen einmalig neu vergeben, weil noch nichts veröffentlicht war).
+  Ergebnis: `dist/Perl4LaTeX-Setup-1.0.0-perl5.44.0-x64.exe` (7,4 MB).
+- Perls eigene Testsuite: bestanden (2945 Dateien, 1 389 944 Tests, 27 Minuten).
+- Automatisierte Tests lokal (31.12.2026, Windows 10, ohne Adminrechte, MiKTeX 26.5):
+  48/48 bestanden, dazu Standardordner 33/33. Details: `docs/TESTREPORT.md`.
+- Drei Zusatzmodule von CPAN (YAML::Tiny, File::HomeDir, File::Which), damit auch
+  `latexindent` funktioniert (Wunsch des Projektbetreibers); `stage-perl.ps1` ergänzt sie.
+- CI (`.github/workflows/build.yml`) ist angepasst, aber mit dem neuen Build **noch
+  nie gelaufen**. Läuft nur bei Tags `v*` und manuell.
 - GitHub-Repository (privat): <https://github.com/terben/tlperl-installer>,
   Remote `origin` per SSH. Für dieses Repository ist lokal
   `core.sshCommand = C:/Windows/System32/OpenSSH/ssh.exe` gesetzt, weil nur das
-  Windows-OpenSSH den Schlüssel aus dem Windows-`ssh-agent` nutzt; das `ssh` von
-  Git for Windows wird von GitHub abgewiesen.
-- Upstream festgelegt in `config/upstream.json`:
-  - Quelle: TeX Live 2026, Release-Schnappschuss `historic/systems/texlive/2026/install-tl.zip`
-    (`install-tl-20260301`), Perl 5.42.0 x64, 2002 Dateien in `tlpkg/tlperl`.
-  - Integrität: SHA-256 `16894548…64de93`.
-  - Authentizität: indirekt geprüft; der TLPerl-Inhalt ist dateiweise identisch
-    mit dem GPG-signierten aktuellen `tlnet`-Installer (TeX-Live-Schlüssel
-    `C78B82D8C79512F79CC0D7C80D5E5D9106BAB6BC`).
-- Installer: Inno Setup 7.1.1 (`installer/tlperl.iss`), Projektversion 1.0.0,
-  stabile AppId `{EDBC885A-6002-4887-9C6D-3C602A18343F}` (niemals ändern).
-  Ergebnis: `dist/TLPerl-Setup-1.0.0-perl5.42.0-tl2026-x64.exe` (8,9 MB).
-- Skripte:
-  - `scripts/install-build-tools.ps1` installiert Inno Setup.
-  - `scripts/fetch-tlperl.ps1` lädt, prüft und extrahiert TLPerl.
-  - `scripts/build.ps1` baut den Installer.
-  - `scripts/test.ps1` enthält die automatisierten Tests.
-  - `scripts/update-upstream.ps1` ist das Wartungswerkzeug für neue Upstream-Versionen.
-  - CI: `.github/workflows/build.yml`. Läuft nur bei Tags `v*` und manuell
-    (`gh workflow run build.yml --ref main`), nicht bei normalen Pushes, um Minuten
-    des privaten Repositorys zu sparen; siehe `docs/MAINTENANCE.md`, Abschnitt 13.
-- Automatisierte Tests lokal ausgeführt (Windows 10 22H2, ohne Adminrechte,
-  MiKTeX 26.5, Latexmk 4.88):
-  - Testordner mit Umlauten, inkl. echtem Upgrade von 0.9.0/Perl 5.40.1: 39/39 bestanden.
-  - Standardordner `%LOCALAPPDATA%\TLPerl`: 27/27 bestanden.
-  - Details: `docs/TESTREPORT.md`.
-- CI erfolgreich (23.12.2026, Lauf 51205236629, Commit `54f105a`, nach dem Umschreiben inhaltsgleich `9904c9b`): 39/39 bestanden
-  auf Windows Server 2025 mit frisch installiertem MiKTeX (Latexmk 4.90) und echtem
-  Strawberry Perl als „anderem Perl“.
-- Code-Review durch OpenAI Codex (Commit `4025c11`) und Nacharbeit durch Claude
-  (`46b9bbf`), 23.12.2026: Upgrades prüfen den Ordner gegen die mitinstallierte
-  `installed-files.txt`, Exitcode 10 bei fehlgeschlagenem Selbsttest/PATH-Schreiben,
-  Staging-Ordner mit Markierung, `update-upstream.ps1` startet Perl erst nach der
-  Echtheitsprüfung (`-AllowUnverified` entfällt). Aktueller Teststand: lokal und CI
-  (Lauf 51289209426) je 45/45; die 39/39 oben gelten für den Stand davor.
-- README enthält den Abschnitt „AI Assistance“. Commits von Claude haben
-  `Claude <noreply@anthropic.com>` als Autor (GitHub-Konto `claude`) und den
-  Projektbetreiber als Committer und Co-Autor.
-- Dokumentation: `docs/INSTALLATION.md`, `TROUBLESHOOTING.md`, `MAINTENANCE.md`
-  (mit Release-Checkliste), `TESTREPORT.md`, `README.md`, `CHANGELOG.md`.
+  Windows-OpenSSH den Schlüssel aus dem Windows-`ssh-agent` nutzt.
+- Commits von Claude haben `Claude <noreply@anthropic.com>` als Autor und den
+  Projektbetreiber als Committer und Co-Autor. README enthält „AI Assistance“.
 
 ### Wichtige Erkenntnisse (für künftige Arbeit)
 
-- TLPerl funktioniert nicht in Pfaden mit Zeichen außerhalb der
+- Perl funktioniert nicht in Pfaden mit Zeichen außerhalb der
   Windows-ANSI-Codepage (z. B. `Ω`, `中`). Der Installer lehnt solche Ordner ab.
-  Leerzeichen, Umlaute und `ß` funktionieren.
-- tug.org blockiert automatisierte Abrufe (HTTP 403). Diese Sperre nicht umgehen,
-  sondern die offiziellen Dateien über Mirrors nutzen (bevorzugt `ftp.tu-chemnitz.de`).
-- `mirror.ctan.org` verteilt Anfragen auf verschiedene Mirrors. Datei, `.sha512`
-  und `.asc` können dann nicht zusammenpassen, was zu einer falschen
-  „BAD signature“ führt. Für Signaturprüfungen immer einen festen Mirror verwenden.
+  Leerzeichen, Umlaute und `ß` funktionieren. **Bauen** lässt sich Perl dagegen nur
+  in Ordnern ohne Leerzeichen und Sonderzeichen.
+- Ist `NoDefaultCurrentDirectoryInExePath` gesetzt, scheitern Build und Testsuite von
+  Perl. `build-perl.ps1` entfernt die Variable für den Build.
+- Perl schreibt Benutzernamen und Build-Ordner in seine Konfiguration. `build-perl.ps1`
+  setzt neutrale Werte, `stage-perl.ps1` prüft auf Spuren.
+- Perl installiert seine Dateien schreibgeschützt; `stage-perl.ps1` hebt das auf.
+- Jede Änderung an `build-perl.ps1` oder `relocate-config.pl` (auch an Kommentaren)
+  führt zu einem neuen Perl-Build (etwa 6 Minuten), weil die Kennung davon abhängt.
 - `.ps1`- und `.iss`-Dateien müssen UTF-8 mit BOM und CRLF sein, sonst
   verstümmeln PowerShell 5.1 bzw. Inno Setup die Umlaute. Test `S3` prüft das.
 - `scripts/test.ps1` installiert wirklich für den aktuellen Benutzer und
   verändert vorübergehend den Benutzer-PATH. Der Wert wird gesichert und exakt
-  wiederhergestellt. Ist TLPerl bereits installiert, bricht der Test ab.
+  wiederhergestellt. Ist Perl4LaTeX bereits installiert, bricht der Test ab. Eine
+  Installation des Projektbetreibers nicht ungefragt entfernen; dann laufen nur
+  `scripts\test.ps1 -Suite Static,Stage`.
 - Der Upgrade-Test braucht einen älteren Installer. Er wird mit
-  `tests/upgrade-baseline/upstream-tl2025.json` gebaut (TL 2025 final, Perl 5.40.1);
-  siehe `docs/MAINTENANCE.md`, Abschnitt 9. Danach den aktuellen Installer neu
-  bauen, weil der Test gegen `work/stage` vergleicht.
-- Der Build verweigert ein belegtes `work\stage` ohne `.tlperl-stage` (z. B. aus
-  Builds vor dem Review). Den Ordner dann löschen, er wird neu erzeugt.
-- Installationen ohne `installed-files.txt` (Installer vor dem Review) lassen sich
-  nicht aktualisieren, sondern müssen zuerst deinstalliert werden.
+  `tests/upgrade-baseline/upstream-perl5.42.json` gebaut (Perl 5.42.3); siehe
+  `docs/MAINTENANCE.md`, Abschnitt 9.
+- Der Build verweigert ein belegtes `work\stage` ohne `.perl4latex-stage`.
 - GitHub-Runner haben Strawberry Perl, Inno Setup 6 und mehrere `curl.exe`
-  vorinstalliert. Programme deshalb nie ungeprüft aus dem PATH nehmen. Der Build
-  erzwingt die festgelegte Inno-Setup-Version. `fetch-tlperl.ps1` startet Perl mit
-  eingeschränktem PATH.
+  vorinstalliert. Programme deshalb nie ungeprüft aus dem PATH nehmen.
 - In `[Code]` nur `SuppressibleMsgBox` verwenden: Ein normales `MsgBox` blockiert
   stille Installationen trotz `/SUPPRESSMSGBOXES`.
 - Ohne Konsole bricht Windows PowerShell die Ausgabe nach 120 Zeichen um, auch
   mitten im Wort. Tests, die Meldungstexte prüfen, müssen Umbrüche ignorieren.
+- tug.org blockiert automatisierte Abrufe (HTTP 403). Diese Sperre nicht umgehen.
 
 ### Noch offen bis zum ersten Release (v1.0.0)
 
@@ -97,57 +95,42 @@ Freigabekriterien aus Abschnitt 13, die noch nicht erfüllt sind:
 2. VS Code + LaTeX Workshop: Dokument speichern, und das PDF entsteht. Bisher ist
    nur das Latexmk-Kommando von LaTeX Workshop nachgestellt (Test L6).
 3. Ende-zu-Ende-Test in sauberer Umgebung (Windows-Sandbox/VM ohne Perl):
-   MiKTeX frisch installieren, dann TLPerl, Prüfung, VS Code, Upgrade,
+   MiKTeX frisch installieren, dann Perl4LaTeX, Prüfung, VS Code, Upgrade,
    Deinstallation.
 4. Ergebnisse von 1–3 in `docs/TESTREPORT.md` eintragen und Freigabestatus anpassen.
 5. Vor dem Release-Tag die CI manuell starten. Der Release-Job (Tag → Entwurf)
    ist noch nie gelaufen.
 
-Die CI-Anforderung ist seit dem 23.12.2026 erfüllt (siehe „Erledigt“).
+**Bis das Repository öffentlich ist, keine CI starten** (Actions-Limit des
+Projektbetreibers).
 
-### Entscheidungen vom 30.12.2026
+### Entscheidungen
 
-- Das Projekt bleibt vorerst **deutsch**. Der am 23.12.2026 geplante Umbau auf
-  Englisch ist zurückgestellt. Die Oberfläche des Installers bleibt
-  zweisprachig (Deutsch/Englisch).
-- Das Projekt ist **nicht an das Lehrbuch gebunden**, sondern eine allgemeine
-  Lösung für das fehlende Perl bei VS Code + MiKTeX. Buchbezüge sind entfernt.
-- Copyright-Inhaber und Herausgeber (`publisher`): Thomas Erben, alleiniger
-  Maintainer.
-- README ist auf Anwender ausgerichtet; Wartungsthemen stehen nur als Verweis
-  auf `docs/` darin. Die Anwenderdokus bleiben in `docs/`.
+- Das Projekt bleibt **deutsch**; die Oberfläche des Installers ist zweisprachig.
+- Es ist **nicht an das Lehrbuch gebunden**, sondern eine allgemeine Lösung.
+- Copyright-Inhaber und Herausgeber (`publisher`): Thomas Erben, alleiniger Maintainer.
+- README ist auf Anwender ausgerichtet und sagt gleich am Anfang, wofür das Paket ist.
 - Perl wird unter der Artistic License weitergegeben, der Perl-Quellcode liegt
-  Releases nicht bei. Die Inno-Setup-Lizenzbitte trifft nicht zu.
-
-### Rechtliche Klärung (blockiert das Release)
-
-Anfrage an `tex-live@tug.org` ist Ende Dezember 2026 verschickt, **Antwort
-ausstehend**. Gefragt wurde: Visual-Studio-Lizenz des Builds, Weitergabe von
-`tlpkg/tlperl` samt `vcruntime140*.dll`, eigene Perl-Patches, Einwände gegen
-den Namen. Antwort in `docs/LICENSING.md` („Offene Fragen“) festhalten.
-
-- Noch zu entscheiden: Lizenzseite im Installer mit Hinweis auf die
-  Microsoft-Bedingungen.
-- Plan B bei Ablehnung oder ausbleibender Antwort: Perl selbst mit einem
-  eigenständigen MinGW-w64 bauen (nicht Cygwin), dann auch neuer Name.
+  Releases nicht bei (Details und Auslegungsfrage: `docs/LICENSING.md`).
+- Eigener Build statt TLPerl, weil die Weitergabe der Microsoft-DLLs in TLPerl nicht
+  sicher geklärt werden konnte. Anfänger sollen nichts zusätzlich installieren müssen.
 
 ### Veröffentlichung
 
 Das Repository wird später öffentlich; es wird **kein** zweites angelegt.
 
-1. Fingerabdruck des TeX-Live-Schlüssels im Browser mit
-   <https://tug.org/texlive/gpg.html> abgleichen.
-2. Entscheiden, ob die E-Mail-Adresse in den Commits öffentlich sichtbar sein soll.
-3. Historie auf Geheimnisse prüfen, Repository öffentlich stellen (sonst sind
+1. Entscheiden, ob die E-Mail-Adresse in den Commits öffentlich sichtbar sein soll.
+2. Historie auf Geheimnisse prüfen, Repository öffentlich stellen (sonst sind
    die Releases nicht herunterladbar). Dann ggf. die CI-Auslöser wieder auf Push
    stellen (`MAINTENANCE.md`, 13.3).
+3. CI manuell starten (`gh workflow run build.yml --ref main`). Erst wenn sie
+   grün ist, weiter.
 4. Release-Ablauf in `docs/MAINTENANCE.md` (Abschnitte 10 und 16) befolgen: Tag
    `v1.0.0` pushen, die CI legt einen Release-Entwurf an, prüfen, veröffentlichen.
 
 Kleinkram: Die lokalen Branches `backup-before-author-rewrite` und
-`backup-before-split` können gelöscht werden, sobald die Contributors-Anzeige
-auf GitHub `claude` und `terben` zeigt. Die API tut das bereits, die Webseite
-hinkt hinterher.
+`backup-before-split`, der Ordner `D:\perl-probebau` (Probebau) und alte Ordner in
+`work\` können nach Rücksprache gelöscht werden.
 
 Nicht getestet und optional: Windows 11, ARM64, systemweit installiertes MiKTeX,
 signierter Installer (Signatur ist vorbereitet, siehe `docs/MAINTENANCE.md`,

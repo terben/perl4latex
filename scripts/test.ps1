@@ -4,21 +4,21 @@
     MiKTeX, Wiederholung, Upgrade, fremdes Perl, Deinstallation, PATH).
 
 .DESCRIPTION
-    ACHTUNG: Die Installationstests installieren und deinstallieren TLPerl
+    ACHTUNG: Die Installationstests installieren und deinstallieren Perl4LaTeX
     WIRKLICH fuer den aktuellen Benutzer und veraendern dabei voruebergehend den
     Benutzer-PATH (HKCU\Environment\Path). Der urspruengliche Wert wird vorher in
     work\tests\path-backup.txt gesichert und am Ende exakt (inkl. Registry-Typ)
     wiederhergestellt - auch wenn Tests fehlschlagen.
     Am besten in einer Test-VM, Windows-Sandbox oder auf einem CI-Runner ausfuehren.
 
-    Ist TLPerl fuer den Benutzer bereits installiert, bricht der Test ab, statt
+    Ist Perl4LaTeX fuer den Benutzer bereits installiert, bricht der Test ab, statt
     die vorhandene Installation anzutasten.
 
     Ergebnis: Konsolenausgabe und Markdown-Bericht in work\test-results\.
     Exit-Code 0 = alle ausgefuehrten Tests bestanden.
 
 .PARAMETER Installer
-    Zu testender Installer. Standard: neuester dist\TLPerl-Setup-*.exe.
+    Zu testender Installer. Standard: neuester dist\Perl4LaTeX-Setup-*.exe.
 
 .PARAMETER PreviousInstaller
     Optional: aelterer Installer fuer einen echten Versions-Upgrade-Test
@@ -27,10 +27,10 @@
 .PARAMETER OtherPerlDir
     Optional: bin-Ordner einer echten anderen Perl-Installation (z. B.
     C:\Strawberry\perl\bin). Ohne Angabe wird eine andere Perl-Installation
-    simuliert (Kopie von TLPerl in einem fremden Ordner).
+    simuliert (Kopie von Perl4LaTeX in einem fremden Ordner).
 
 .PARAMETER DefaultInstallDir
-    Ohne /DIR installieren, also in den Standardordner %LOCALAPPDATA%\TLPerl.
+    Ohne /DIR installieren, also in den Standardordner %LOCALAPPDATA%\Perl4LaTeX.
     Ohne diesen Schalter wird in einen Testordner mit Leerzeichen und Umlauten
     installiert.
 
@@ -39,7 +39,7 @@
     uebersprungen (fuer CI).
 
 .PARAMETER Suite
-    Teilmenge: Static, Fetch, Install (Installations-, LaTeX-, Upgrade-,
+    Teilmenge: Static, Stage, Install (Installations-, LaTeX-, Upgrade-,
     Deinstallationstests). Standard: alle.
 
 .PARAMETER LatexTimeoutSec
@@ -63,23 +63,23 @@ param(
     [switch]$DefaultInstallDir,
     [switch]$SkipLatex,
     [switch]$RequireLatex,
-    [string[]]$Suite = @('Static', 'Fetch', 'Install'),
+    [string[]]$Suite = @('Static', 'Stage', 'Install'),
     [int]$LatexTimeoutSec = 1200,
     [int]$SetupTimeoutSec = 600
 )
 
 . "$PSScriptRoot\lib\common.ps1"
 
-# "-Suite Static,Fetch" kommt bei "powershell -File" als EIN String an.
+# "-Suite Static,Stage" kommt bei "powershell -File" als EIN String an.
 $Suite = @($Suite | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-foreach ($s in $Suite) { if ($s -notin @('Static', 'Fetch', 'Install')) { throw "Unbekannte Suite '$s' (erlaubt: Static, Fetch, Install)" } }
+foreach ($s in $Suite) { if ($s -notin @('Static', 'Stage', 'Install')) { throw "Unbekannte Suite '$s' (erlaubt: Static, Stage, Install)" } }
 
 $root = Get-RepoRoot
 $project = Get-ProjectConfig
 $upstream = Get-UpstreamConfig
 $guid = ([string]$project.appId).Trim('{', '}')
 $uninstallKeyPath = "Software\Microsoft\Windows\CurrentVersion\Uninstall\{$guid}_is1"
-$stateKeyPath = 'Software\TLPerl\Installer'
+$stateKeyPath = 'Software\Perl4LaTeX\Installer'
 $testsDir = Join-Path $root 'work\tests'
 $resultsDir = Join-Path $root 'work\test-results'
 if (-not $StageDir) { $StageDir = Join-Path $root 'work\stage' }
@@ -118,11 +118,11 @@ function Assert-True([bool]$Condition, [string]$Message) { if (-not $Condition) 
 # ===========================================================================
 #  Hilfsfunktionen: Registry, PATH, Installer
 # ===========================================================================
-if (-not ('TlpTestNative' -as [type])) {
+if (-not ('P4LTestNative' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class TlpTestNative {
+public static class P4LTestNative {
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam,
         uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
@@ -132,7 +132,7 @@ public static class TlpTestNative {
 
 function Send-EnvironmentChange {
     $r = [UIntPtr]::Zero
-    [void][TlpTestNative]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$r)
+    [void][P4LTestNative]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$r)
 }
 
 # Schreibt HKCU\Environment\Path exakt (Wert + Typ). $Raw = $null loescht den Wert.
@@ -257,7 +257,7 @@ function Invoke-Uninstaller([string]$Tag) {
 
 # Vergleicht den installierten Ordner mit dem Staging-Verzeichnis (Dateiliste + SHA-256).
 function Compare-InstalledTree([string]$AppDir) {
-    if (-not (Test-Path -LiteralPath (Join-Path $stageDir 'TLPerl-Installer.json'))) { throw 'Staging fehlt - Vergleich nicht moeglich' }
+    if (-not (Test-Path -LiteralPath (Join-Path $stageDir 'Perl4LaTeX-Installer.json'))) { throw 'Staging fehlt - Vergleich nicht moeglich' }
     $diffs = @()
     foreach ($sub in @('perl', 'licenses')) {
         $a = Join-Path $stageDir $sub
@@ -303,13 +303,15 @@ if ($Suite -contains 'Static') {
     Write-Step 'Statische Pruefungen'
 
     Test-Case 'S1' 'Konfiguration gueltig' 'JSON lesbar, SHA-256/AppId/Version wohlgeformt' {
-        Assert-True ($upstream.texlive.sha256 -match '^[0-9a-f]{64}$') 'texlive.sha256 ungueltig'
+        Assert-True ($upstream.perl.sha256 -match '^[0-9a-f]{64}$') 'perl.sha256 ungueltig'
+        Assert-True ($upstream.compiler.sha256 -match '^[0-9a-f]{64}$') 'compiler.sha256 ungueltig'
         Assert-True ($upstream.innoSetup.sha256 -match '^[0-9a-f]{64}$') 'innoSetup.sha256 ungueltig'
-        Assert-True ($upstream.texliveSigningKey.fingerprint -match '^[0-9A-F]{40}$') 'Fingerabdruck ungueltig'
+        foreach ($m in $upstream.modules) { Assert-True ($m.sha256 -match '^[0-9a-f]{64}$' -and $m.version) "Modul $($m.name): Angaben ungueltig" }
+        Assert-True ($upstream.perl.version -match '^5\.\d*[02468]\.\d+$') 'perl.version ist keine stabile Version'
         Assert-True ($guid -match '^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$') 'appId ungueltig'
         Assert-True ($project.version -match '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') 'version ungueltig'
-        Assert-True (@($upstream.texlive.urls | Where-Object { $_ -notmatch '^https://' }).Count -eq 0) 'Nicht-HTTPS-URL in texlive.urls'
-        "Perl $($upstream.texlive.expectedPerlVersion), TL $($upstream.texlive.release), Projekt $($project.version)"
+        Assert-True (@(@($upstream.perl.urls) + @($upstream.compiler.urls) + @($upstream.modules | ForEach-Object { $_.urls }) | Where-Object { $_ -notmatch '^https://' }).Count -eq 0) 'Nicht-HTTPS-URL in upstream.json'
+        "Perl $($upstream.perl.version), GCC $($upstream.compiler.version), Projekt $($project.version)"
     } | Out-Null
 
     Test-Case 'S2' 'PowerShell-Skripte syntaktisch korrekt' 'keine Parserfehler' {
@@ -338,7 +340,7 @@ if ($Suite -contains 'Static') {
     } | Out-Null
 
     Test-Case 'S4' 'Lizenzdateien und .gitignore' 'Lizenztexte vorhanden, work/ und dist/ ignoriert' {
-        foreach ($f in @('LICENSE', 'licenses\THIRD-PARTY-NOTICES.md', 'licenses\perl\Artistic', 'licenses\perl\Copying', 'licenses\perl\README-LICENSING.txt', 'licenses\mozilla-ca\MPL-2.0.txt', 'config\texlive-signing-key.asc')) {
+        foreach ($f in @('LICENSE') + @(Get-RequiredLicenseFiles | ForEach-Object { "licenses\$_" })) {
             Assert-True (Test-Path -LiteralPath (Join-Path $root $f)) "fehlt: $f"
         }
         $gi = Get-Content -LiteralPath (Join-Path $root '.gitignore') -Raw
@@ -348,21 +350,21 @@ if ($Suite -contains 'Static') {
 }
 
 # ===========================================================================
-#  Suite: Fetch (Fehlerbehandlung bei beschaedigten/unvollstaendigen Archiven)
+#  Suite: Stage (Fehlerbehandlung bei Downloads und beschaedigten Paketen)
 # ===========================================================================
-if ($Suite -contains 'Fetch') {
-    Write-Step 'Fehlerbehandlung der TLPerl-Beschaffung'
-    $goodArchive = Join-Path $root "work\downloads\$($upstream.texlive.archiveFileName)"
-    $fdir = Join-Path $testsDir 'fetch'
-    if (-not (Test-Path -LiteralPath $goodArchive)) {
-        Skip-Case 'F*' 'Archiv-Fehlertests' "Upstream-Archiv nicht im Cache ($goodArchive). Zuerst build.ps1 ausfuehren."
+if ($Suite -contains 'Stage') {
+    Write-Step 'Fehlerbehandlung bei Quellcode und Perl-Paket'
+    $goodArchive = Join-Path $root "work\downloads\$($upstream.perl.archiveFileName)"
+    $goodPackage = Join-Path $StageDir 'perl'
+    $fdir = Join-Path $testsDir 'stage'
+    if (-not (Test-Path -LiteralPath $goodArchive) -or -not (Test-Path -LiteralPath $goodPackage)) {
+        Skip-Case 'F*' 'Fehlertests' "Quellcode-Archiv oder Staging fehlt. Zuerst build.ps1 ausfuehren."
     } else {
         New-CleanDirectory $fdir | Out-Null
 
-        # fetch-tlperl.ps1 in einem eigenen PowerShell-Prozess (gleiche Edition wie dieser)
-        function Invoke-Fetch([string[]]$ExtraArgs, [string]$StageName = 'stage') {
-            $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'fetch-tlperl.ps1'),
-                        '-StageDir', (Join-Path $fdir $StageName), '-WorkDir', (Join-Path $fdir 'work')) + $ExtraArgs
+        # Skript in einem eigenen PowerShell-Prozess ausfuehren (gleiche Edition wie dieser)
+        function Invoke-Script([string]$Name, [string[]]$ExtraArgs) {
+            $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot $Name)) + $ExtraArgs
             $r = Invoke-Native -FilePath (Get-Process -Id $PID).Path -Arguments $psArgs -TimeoutSec 600
             # Windows PowerShell bricht die Ausgabe ohne Konsole nach 120 Zeichen um,
             # auch mitten im Wort (z. B. "SHA" / "-256"). Fuer die Meldungspruefung
@@ -370,104 +372,130 @@ if ($Suite -contains 'Fetch') {
             $r | Add-Member -NotePropertyName Flat -NotePropertyValue ($r.Output -replace '\r?\n', '')
             return $r
         }
-        function New-TestConfig([string]$Archive, [hashtable]$Override) {
+        function Invoke-Stage([string]$Package, [string[]]$ExtraArgs = @(), [string]$StageName = 'ziel') {
+            return Invoke-Script 'stage-perl.ps1' (@('-PackageDir', $Package, '-StageDir', (Join-Path $fdir $StageName), '-WorkDir', (Join-Path $fdir 'work'), '-DownloadDir', (Join-Path $root 'work\downloads')) + $ExtraArgs)
+        }
+        # build-perl.ps1 mit leerem Download-Ordner und den angegebenen Quellen fuer
+        # den Perl-Quellcode. Der Compiler wird bei diesen Tests nie benoetigt.
+        function Invoke-BuildWithSource([string[]]$Files) {
             $c = Get-UpstreamConfig
-            $c.texlive.sha256 = Get-Sha256 $Archive
-            $c.texlive.size = (Get-Item -LiteralPath $Archive).Length
-            if ($Override) { foreach ($k in $Override.Keys) { $c.texlive.$k = $Override[$k] } }
-            $p = Join-Path $fdir ("config-{0}.json" -f [guid]::NewGuid().ToString('N').Substring(0, 8))
+            $c.perl.urls = @($Files | ForEach-Object { ([Uri]$_).AbsoluteUri })
+            $c.compiler.urls = @('file:///C:/gibt-es-nicht/compiler.zip')
+            $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
+            $p = Join-Path $fdir "config-$id.json"
             [IO.File]::WriteAllText($p, ($c | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
-            return $p
+            return Invoke-Script 'build-perl.ps1' @('-UpstreamConfig', $p, '-WorkDir', (Join-Path $fdir 'work'), '-DownloadDir', (Join-Path $fdir "downloads-$id"))
         }
-        function Edit-ZipCopy([string]$Target, [scriptblock]$Edit) {
-            Copy-Item -LiteralPath $goodArchive -Destination $Target -Force
-            $z = [IO.Compression.ZipFile]::Open($Target, 'Update')
-            try { & $Edit $z } finally { $z.Dispose() }
+        # Kopie des guten Pakets, veraendert durch $Edit. Mit -Relist wird die
+        # Dateiliste danach neu geschrieben (Fehler erst durch spaetere Pruefungen erkennbar).
+        function New-EditedPackage([string]$Name, [scriptblock]$Edit, [switch]$Relist) {
+            $dir = New-CleanDirectory (Join-Path $fdir $Name)
+            $pkg = Join-Path $dir 'perl'
+            Copy-Item -LiteralPath $goodPackage -Destination $pkg -Recurse
+            $list = Join-Path $dir 'files.sha256'
+            Write-FileManifest $pkg $list
+            & $Edit $pkg
+            if ($Relist) { Write-FileManifest $pkg $list }
+            return $pkg
         }
 
-        Test-Case 'F0' 'Belegtes Staging-Ziel' 'fremde Datei bleibt erhalten' {
-            $dir = New-Item -ItemType Directory -Path (Join-Path $fdir 'stage')
-            $note = Join-Path $dir.FullName 'Notiz.txt'
-            Set-Content -LiteralPath $note -Value 'behalten'
-            $r = Invoke-Fetch @('-ArchivePath', $goodArchive)
-            Assert-True ($r.ExitCode -ne 0 -and $r.Flat -match 'Staging-Markierung') $r.Output
-            Assert-True ((Get-Content -LiteralPath $note) -eq 'behalten') 'Notiz verloren'
-            Remove-Item -LiteralPath $note
+        $bad = Join-Path $fdir 'beschaedigt.tar.gz'
+        Copy-Item -LiteralPath $goodArchive -Destination $bad
+        $fs = [IO.File]::Open($bad, 'Open', 'ReadWrite')
+        try { $fs.Position = [long]($fs.Length / 2); $byte = $fs.ReadByte(); $fs.Position--; $fs.WriteByte(($byte + 1) % 256) } finally { $fs.Dispose() }
+
+        Test-Case 'F1' 'Beschaedigter Quellcode (1 Byte veraendert)' 'Abbruch wegen SHA-256' {
+            $r = Invoke-BuildWithSource @($bad)
+            Assert-True ($r.ExitCode -ne 0) 'beschaedigter Quellcode akzeptiert!'
+            Assert-True ($r.Flat -match 'falsche SHA-256' -and $r.Flat -match 'Keine Quelle lieferte') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode), Meldung 'falsche SHA-256'"
         } | Out-Null
 
-        Test-Case 'F1' 'Beschaedigtes Archiv (1 Byte veraendert)' 'Abbruch wegen SHA-256' {
-            $bad = Join-Path $fdir 'beschaedigt.zip'
-            Copy-Item -LiteralPath $goodArchive -Destination $bad
-            $fs = [IO.File]::Open($bad, 'Open', 'ReadWrite')
-            try { $fs.Position = [long]($fs.Length / 2); $b = $fs.ReadByte(); $fs.Position--; $fs.WriteByte(($b + 1) % 256) } finally { $fs.Dispose() }
-            $r = Invoke-Fetch @('-ArchivePath', $bad)
-            Assert-True ($r.ExitCode -ne 0) 'fetch-tlperl.ps1 hat das beschaedigte Archiv akzeptiert!'
-            Assert-True ($r.Flat -match 'SHA-256 des Archivs stimmt nicht') "Unerwartete Fehlermeldung: $($r.Output)"
-            "Exit-Code $($r.ExitCode), Meldung 'SHA-256 des Archivs stimmt nicht'"
-        } | Out-Null
-
-        Test-Case 'F2' 'Abgeschnittenes Archiv (halber Download)' 'Abbruch wegen Groesse' {
-            $bad = Join-Path $fdir 'abgeschnitten.zip'
+        Test-Case 'F2' 'Abgeschnittener Quellcode (halber Download)' 'Abbruch wegen Groesse' {
+            $short = Join-Path $fdir 'abgeschnitten.tar.gz'
             $bytes = [IO.File]::ReadAllBytes($goodArchive)
-            [IO.File]::WriteAllBytes($bad, $bytes[0..([int]($bytes.Length / 2))])
-            $r = Invoke-Fetch @('-ArchivePath', $bad)
-            Assert-True ($r.ExitCode -ne 0) 'abgeschnittenes Archiv akzeptiert!'
+            [IO.File]::WriteAllBytes($short, $bytes[0..([int]($bytes.Length / 2))])
+            $r = Invoke-BuildWithSource @($short)
+            Assert-True ($r.ExitCode -ne 0) 'abgeschnittener Quellcode akzeptiert!'
             Assert-True ($r.Flat -match 'falsche Groesse') "Unerwartete Fehlermeldung: $($r.Output)"
             "Exit-Code $($r.ExitCode), Meldung 'falsche Groesse'"
         } | Out-Null
 
-        Test-Case 'F3' 'Unvollstaendiges Archiv mit passender Pruefsumme (perl542.dll fehlt)' 'Abbruch wegen Dateianzahl' {
-            $bad = Join-Path $fdir 'unvollstaendig.zip'
-            Edit-ZipCopy $bad { param($z) @($z.Entries | Where-Object { $_.FullName -like '*/tlpkg/tlperl/bin/perl5*.dll' }) | ForEach-Object { $_.Delete() } }
-            $r = Invoke-Fetch @('-ArchivePath', $bad, '-UpstreamConfig', (New-TestConfig $bad @{}))
-            Assert-True ($r.ExitCode -ne 0) 'unvollstaendiges Archiv akzeptiert!'
-            Assert-True ($r.Flat -match 'Unerwartete Dateianzahl') "Unerwartete Fehlermeldung: $($r.Output)"
-            "Exit-Code $($r.ExitCode), Meldung 'Unerwartete Dateianzahl'"
+        Test-Case 'F3' 'Unvollstaendiges Paket (Perl-DLL fehlt)' 'Abbruch wegen Dateiliste' {
+            $pkg = New-EditedPackage 'ohne-dll' { param($p) Remove-Item (Join-Path $p 'bin\perl5*.dll') }
+            $r = Invoke-Stage $pkg
+            Assert-True ($r.ExitCode -ne 0) 'unvollstaendiges Paket akzeptiert!'
+            Assert-True ($r.Flat -match 'fehlende Datei: bin\\perl5') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode), Meldung 'fehlende Datei'"
         } | Out-Null
 
-        Test-Case 'F4' 'Unvollstaendiges Archiv ohne Dateianzahl in der Konfiguration' 'Abbruch (perl.exe nicht lauffaehig oder Pflichtdatei fehlt)' {
-            $bad = Join-Path $fdir 'unvollstaendig.zip'
-            $cfgPath = New-TestConfig $bad @{ expectedFileCount = 0 }
-            $r = Invoke-Fetch @('-ArchivePath', $bad, '-UpstreamConfig', $cfgPath)
-            Assert-True ($r.ExitCode -ne 0) 'unvollstaendiges Archiv akzeptiert!'
-            Assert-True ($r.Flat -match 'perl\.exe laesst sich nicht ausfuehren|Pflichtdatei fehlt') "Unerwartete Fehlermeldung: $($r.Output)"
-            "Exit-Code $($r.ExitCode)"
+        Test-Case 'F4' 'Unvollstaendiges Paket mit passender Dateiliste' 'Abbruch: Pflichtdatei fehlt' {
+            $pkg = New-EditedPackage 'ohne-dll-liste' { param($p) Remove-Item (Join-Path $p 'bin\perl5*.dll') } -Relist
+            $r = Invoke-Stage $pkg
+            Assert-True ($r.ExitCode -ne 0) 'unvollstaendiges Paket akzeptiert!'
+            Assert-True ($r.Flat -match 'Pflichtdatei fehlt: perl\\bin\\perl5') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode), Meldung 'Pflichtdatei fehlt'"
         } | Out-Null
 
-        Test-Case 'F5' 'Archiv mit unsicherem Pfad (Zip-Slip ../)' 'Abbruch, keine Datei ausserhalb' {
-            $bad = Join-Path $fdir 'zipslip.zip'
-            $zr = [IO.Compression.ZipFile]::OpenRead($goodArchive)
-            try { $rootName = ($zr.Entries[0].FullName -split '/')[0] } finally { $zr.Dispose() }
-            Edit-ZipCopy $bad { param($z)
-                $e = $z.CreateEntry("$rootName/tlpkg/tlperl/../../../tlperl-zipslip.txt")
-                $w = New-Object IO.StreamWriter($e.Open()); $w.Write('boese'); $w.Dispose() }
-            $r = Invoke-Fetch @('-ArchivePath', $bad, '-UpstreamConfig', (New-TestConfig $bad @{}))
-            Assert-True ($r.ExitCode -ne 0) 'Zip-Slip-Archiv akzeptiert!'
-            Assert-True ($r.Flat -match 'Unsicherer Pfad') "Unerwartete Fehlermeldung: $($r.Output)"
-            Assert-True (-not (Get-ChildItem -LiteralPath $fdir -Recurse -Filter 'tlperl-zipslip.txt')) 'Datei ausserhalb des Zielordners geschrieben!'
-            "Exit-Code $($r.ExitCode), Meldung 'Unsicherer Pfad'"
+        Test-Case 'F5' 'Nachtraeglich veraenderte Datei im Paket' 'Abbruch wegen Dateiliste' {
+            $pkg = New-EditedPackage 'veraendert' { param($p) [IO.File]::AppendAllText((Join-Path $p 'lib\strict.pm'), "`n# veraendert`n") }
+            $r = Invoke-Stage $pkg
+            Assert-True ($r.ExitCode -ne 0) 'veraendertes Paket akzeptiert!'
+            Assert-True ($r.Flat -match 'veraenderte Datei: lib\\strict\.pm') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode), Meldung 'veraenderte Datei'"
         } | Out-Null
 
         Test-Case 'F6' 'Falsche Perl-Version in der Konfiguration' 'Abbruch wegen Versionsabweichung' {
-            $cfgPath = New-TestConfig $goodArchive @{ expectedPerlVersion = '5.0.0' }
-            $r = Invoke-Fetch @('-ArchivePath', $goodArchive, '-UpstreamConfig', $cfgPath)
+            $c = Get-UpstreamConfig
+            $c.perl.version = "$($c.perl.version)9"
+            $p = Join-Path $fdir 'config-version.json'
+            [IO.File]::WriteAllText($p, ($c | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
+            $r = Invoke-Stage (New-EditedPackage 'version' { }) @('-UpstreamConfig', $p)
             Assert-True ($r.ExitCode -ne 0) 'falsche Version akzeptiert!'
             Assert-True ($r.Flat -match 'entspricht nicht der Konfiguration') "Unerwartete Fehlermeldung: $($r.Output)"
             "Exit-Code $($r.ExitCode)"
         } | Out-Null
 
         Test-Case 'F7' 'Download-Fallback: erste Quelle liefert falsche Datei' 'zweite Quelle wird verwendet, erste verworfen' {
-            $bad = Join-Path $fdir 'beschaedigt.zip'
-            $cfgPath = New-TestConfig $goodArchive @{ urls = @(([Uri]$bad).AbsoluteUri, ([Uri]$goodArchive).AbsoluteUri) }
-            $r = Invoke-Fetch @('-UpstreamConfig', $cfgPath)
-            Assert-True ($r.ExitCode -eq 0) "Fallback fehlgeschlagen: $($r.Output)"
+            $r = Invoke-BuildWithSource @($bad, $goodArchive)
             Assert-True ($r.Flat -match 'falsche SHA-256') 'erste (falsche) Quelle wurde nicht als falsch erkannt'
-            'erste Quelle verworfen, zweite akzeptiert'
+            Assert-True ($r.Flat -match [regex]::Escape("SHA-256 stimmt: $($upstream.perl.sha256)")) "Fallback fehlgeschlagen: $($r.Output)"
+            Assert-True ($r.ExitCode -ne 0 -and $r.Flat -match 'compiler\.zip') 'fehlender Compiler nicht gemeldet'
+            'erste Quelle verworfen, zweite akzeptiert; fehlender Compiler gemeldet'
+        } | Out-Null
+
+        Test-Case 'F9' 'Modul benoetigt eine DLL, die nicht zu Windows gehoert' 'Abbruch, DLL wird genannt' {
+            $pkg = New-EditedPackage 'fremde-dll' { param($p)
+                # Importnamen in einem Modul gleich lang ersetzen.
+                $latin1 = [Text.Encoding]::GetEncoding(28591)
+                $dll = Join-Path $p 'lib\auto\Digest\MD5\MD5.dll'
+                $text = $latin1.GetString([IO.File]::ReadAllBytes($dll))
+                if (-not $text.Contains('KERNEL32.dll')) { throw 'Importname nicht gefunden' }
+                [IO.File]::WriteAllBytes($dll, $latin1.GetBytes($text.Replace('KERNEL32.dll', 'FREMDE99.dll'))) } -Relist
+            $r = Invoke-Stage $pkg
+            Assert-True ($r.ExitCode -ne 0) 'fremde DLL akzeptiert!'
+            Assert-True ($r.Flat -match 'nicht zu Windows gehoeren' -and $r.Flat -match 'fremde99\.dll') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode), fremde99.dll gemeldet"
+        } | Out-Null
+
+        $good = New-EditedPackage 'gut' { }
+        Test-Case 'F0' 'Belegtes Staging-Ziel' 'fremde Datei bleibt erhalten' {
+            $dir = New-Item -ItemType Directory -Path (Join-Path $fdir 'belegt')
+            $note = Join-Path $dir.FullName 'Notiz.txt'
+            Set-Content -LiteralPath $note -Value 'behalten'
+            $r = Invoke-Stage $good @() 'belegt'
+            Assert-True ($r.ExitCode -ne 0 -and $r.Flat -match 'Staging-Markierung') $r.Output
+            Assert-True ((Get-Content -LiteralPath $note) -eq 'behalten') 'Notiz verloren'
+            'abgelehnt, Datei erhalten'
         } | Out-Null
 
         Test-Case 'F8' 'Eigener Staging-Ordner in anderer Gross-/Kleinschreibung' 'wird wiederverwendet' {
-            Assert-True (Test-Path -LiteralPath (Join-Path $fdir 'stage\.tlperl-stage')) 'Staging-Markierung fehlt'
-            $r = Invoke-Fetch @('-ArchivePath', $goodArchive) 'STAGE'
+            $r = Invoke-Stage $good @() 'eigener'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $($r.Output)"
+            Assert-True (Test-Path -LiteralPath (Join-Path $fdir 'eigener\.perl4latex-stage')) 'Staging-Markierung fehlt'
+            $locked = @(Get-ChildItem -LiteralPath (Join-Path $fdir 'eigener') -Recurse -File -Force | Where-Object IsReadOnly)
+            Assert-True ($locked.Count -eq 0) "$($locked.Count) schreibgeschuetzte Dateien im Staging"
+            $r = Invoke-Stage $good @() 'EIGENER'
             Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $($r.Output)"
             'wiederverwendet'
         } | Out-Null
@@ -481,18 +509,18 @@ if ($Suite -contains 'Fetch') {
 # ===========================================================================
 if ($Suite -contains 'Install') {
     if (-not $Installer) {
-        $Installer = Get-ChildItem -LiteralPath (Join-Path $root 'dist') -Filter 'TLPerl-Setup-*.exe' -ErrorAction SilentlyContinue |
+        $Installer = Get-ChildItem -LiteralPath (Join-Path $root 'dist') -Filter 'Perl4LaTeX-Setup-*.exe' -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
     }
     if (-not $Installer -or -not (Test-Path -LiteralPath $Installer)) { throw 'Kein Installer gefunden. Zuerst scripts\build.ps1 ausfuehren oder -Installer angeben.' }
     $Installer = (Resolve-Path -LiteralPath $Installer).Path
     $expectedPerl = if ((Split-Path -Leaf $Installer) -match '-perl(\d+\.\d+\.\d+)-') { $Matches[1] } else { throw 'Perl-Version nicht aus dem Dateinamen ablesbar' }
-    $expectedInstallerVersion = if ((Split-Path -Leaf $Installer) -match '^TLPerl-Setup-(.+?)-perl') { $Matches[1] } else { '' }
+    $expectedInstallerVersion = if ((Split-Path -Leaf $Installer) -match '^Perl4LaTeX-Setup-(.+?)-perl') { $Matches[1] } else { '' }
     $envInfo['Installer'] = Split-Path -Leaf $Installer
     $envInfo['Installer-SHA-256'] = Get-Sha256 $Installer
 
     if (Get-UninstallEntry) {
-        throw "TLPerl ist fuer diesen Benutzer bereits installiert ($((Get-UninstallEntry).InstallLocation)). Die Tests veraendern keine bestehende Installation - bitte zuerst deinstallieren oder in einer Test-VM ausfuehren."
+        throw "Perl4LaTeX ist fuer diesen Benutzer bereits installiert ($((Get-UninstallEntry).InstallLocation)). Die Tests veraendern keine bestehende Installation - bitte zuerst deinstallieren oder in einer Test-VM ausfuehren."
     }
 
     # --- Sicherung des Benutzer-PATH -------------------------------------------
@@ -504,7 +532,7 @@ if ($Suite -contains 'Install') {
 
     $testRoot = Join-Path $testsDir 'Testordner mit Leerzeichen äöü ß'
     New-CleanDirectory $testRoot | Out-Null
-    $appDir = if ($DefaultInstallDir) { Join-Path $env:LOCALAPPDATA $project.appName } else { Join-Path $testRoot 'TLPerl' }
+    $appDir = if ($DefaultInstallDir) { Join-Path $env:LOCALAPPDATA $project.appName } else { Join-Path $testRoot 'Perl4LaTeX' }
     $installDirArg = if ($DefaultInstallDir) { $null } else { $appDir }
     $binDir = Join-Path $appDir 'perl\bin'
     if ($DefaultInstallDir -and (Test-Path -LiteralPath $appDir)) { throw "Standardordner existiert bereits: $appDir" }
@@ -513,7 +541,7 @@ if ($Suite -contains 'Install') {
     try {
         # Ausgangszustand: bestehender PATH mit Sonderfaellen (unexpandierte
         # Variable, abschliessender Backslash, nicht existierender Ordner).
-        $fakeEntries = '%USERPROFILE%\tlperl-test-gibt-es-nicht\;C:\TLPerl Test\Ordner mit Leerzeichen'
+        $fakeEntries = '%USERPROFILE%\perl4latex-test-gibt-es-nicht\;C:\Perl4LaTeX Test\Ordner mit Leerzeichen'
         $baseValue = if ($originalPath -and $originalPath.Value) { "$($originalPath.Value);$fakeEntries" } else { $fakeEntries }
         $baseline = [pscustomobject]@{ Value = $baseValue; Kind = 'ExpandString' }
         Set-UserPathRaw $baseline
@@ -526,7 +554,7 @@ if ($Suite -contains 'Install') {
             Skip-Case 'I1' 'Zielordner ausserhalb der ANSI-Codepage' 'System-Codepage ist UTF-8; Einschraenkung gilt hier nicht'
         } else {
             Test-Case 'I1' 'Zielordner mit Zeichen ausserhalb der ANSI-Codepage (Griechisch/Chinesisch)' 'Installation verweigert, nichts installiert' {
-                $d = Join-Path $testRoot ("Omega " + [char]0x03A9 + [char]0x03B1 + " " + [char]0x4E2D + [char]0x6587 + '\TLPerl')
+                $d = Join-Path $testRoot ("Omega " + [char]0x03A9 + [char]0x03B1 + " " + [char]0x4E2D + [char]0x6587 + '\Perl4LaTeX')
                 $r = Invoke-Installer $Installer $d 'nonansi'
                 Assert-True ($r.ExitCode -ne 0) 'Installation wurde nicht verweigert'
                 Assert-True (-not (Test-Path -LiteralPath (Join-Path $d 'perl'))) 'Dateien wurden trotzdem installiert'
@@ -543,14 +571,14 @@ if ($Suite -contains 'Install') {
             Assert-True ($r.ExitCode -ne 0) 'Installation wurde nicht verweigert'
             Assert-True (Test-Path -LiteralPath (Join-Path $d 'perl\wichtig.txt')) 'fremde Datei geloescht!'
             Assert-True (-not (Test-Path -LiteralPath (Join-Path $d 'perl\bin'))) 'Dateien wurden trotzdem installiert'
-            Set-Content -LiteralPath (Join-Path $d 'TLPerl-Installer.json') -Value '{}'
+            Set-Content -LiteralPath (Join-Path $d 'Perl4LaTeX-Installer.json') -Value '{}'
             $r = Invoke-Installer $Installer $d 'foreign-marker'
             Assert-True ($r.ExitCode -ne 0) 'Fremder Ordner allein anhand der Markerdatei akzeptiert'
             Assert-True (Test-Path -LiteralPath (Join-Path $d 'perl\wichtig.txt')) 'fremde Datei geloescht!'
             "Exit-Code $($r.ExitCode), fremde Datei erhalten"
         } | Out-Null
         Test-Case 'I3' 'Zielordner mit Semikolon (PATH-Trennzeichen)' 'Installation verweigert' {
-            $d = Join-Path $testRoot 'a;b\TLPerl'
+            $d = Join-Path $testRoot 'a;b\Perl4LaTeX'
             $r = Invoke-Installer $Installer $d 'semicolon'
             Assert-True ($r.ExitCode -ne 0) 'Installation wurde nicht verweigert'
             Assert-True (-not (Test-Path -LiteralPath (Join-Path $d 'perl'))) 'Dateien wurden trotzdem installiert'
@@ -602,7 +630,7 @@ if ($Suite -contains 'Install') {
             Assert-True ($r.Exe -eq $first) "gefundenes perl.exe: $($r.Exe)"
             $v = Invoke-Native -FilePath $installed -Arguments @('-v')
             Assert-True ($v.ExitCode -eq 0 -and $v.Output -match [regex]::Escape("(v$expectedPerl)")) $v.Output
-            "PATH: $first, TLPerl: v$expectedPerl"
+            "PATH: $first, Perl4LaTeX: v$expectedPerl"
         } | Out-Null
 
         Test-Case 'I9' 'Von Latexmk benoetigte Perl-Module ladbar' 'alle Module aus config\required-perl-modules.txt' {
@@ -613,13 +641,21 @@ if ($Suite -contains 'Install') {
             "$($mods.Count) Module ok"
         } | Out-Null
 
+        Test-Case 'I10' 'Perl kennt seinen tatsaechlichen Ordner (verschiebbar)' 'Konfiguration zeigt auf den Installationsordner' {
+            # Perl vergleicht selbst (ANSI-Kodierung), daher Pfad ueber die Umgebung.
+            $code = 'use Config; my $w = lc $ENV{P4L_EXPECTED}; for (qw(privlibexp installprefix perlpath)) { (my $v = lc $Config{$_}) =~ tr{/}{\\}; print qq{$_ } unless index($v, $w) == 0 } print Config::config_sh() =~ /PERL4LATEX_ROOT/ ? q{MARKE} : q{FERTIG}'
+            $r = Invoke-Native -FilePath (Join-Path $binDir 'perl.exe') -Arguments @('-e', $code) -WorkingDirectory $testsDir -Environment @{ P4L_EXPECTED = (Join-Path $appDir 'perl') }
+            Assert-True ($r.StdOut.Trim() -eq 'FERTIG') "falsche Angaben: $($r.Output)"
+            'privlibexp, installprefix und perlpath korrekt'
+        } | Out-Null
+
         # ------------------------------------------------------------------
         Write-Step 'MiKTeX / Latexmk / LaTeX'
         $latexmk = Resolve-InPath 'latexmk.exe' (Get-FreshPath)
         if ($SkipLatex -or -not $latexmk) {
             $why = if ($SkipLatex) { '-SkipLatex angegeben' } else { 'latexmk.exe (MiKTeX) nicht im PATH - MiKTeX nicht installiert' }
             if ($RequireLatex -and -not $SkipLatex) { Add-Result 'L0' 'MiKTeX/Latexmk vorhanden (-RequireLatex)' 'FAIL' 'latexmk.exe im PATH' $why }
-            foreach ($id in 'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7') { Skip-Case $id 'LaTeX-Test' $why }
+            foreach ($id in 'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8') { Skip-Case $id 'LaTeX-Test' $why }
         } else {
             $mx = Invoke-WithFreshPath 'miktex.exe' @('--version')
             $envInfo['MiKTeX'] = ($mx.Output -split "`r?`n" | Select-Object -First 1)
@@ -636,16 +672,16 @@ if ($Suite -contains 'Install') {
                 "Latexmk $($script:LatexmkVersion)"
             } | Out-Null
 
-            Test-Case 'L2' 'Latexmk verwendet tatsaechlich TLPerl' "Perl-Interpreter = $binDir\perl.exe" {
+            Test-Case 'L2' 'Latexmk verwendet tatsaechlich Perl4LaTeX' "Perl-Interpreter = $binDir\perl.exe" {
                 # Latexmk stellt die Konsole auf die ANSI-Codepage um; daher vergleicht
                 # Perl selbst $^X mit dem erwarteten Pfad (beide in derselben Kodierung).
                 $expectedExe = Join-Path $binDir 'perl.exe'
-                $code = 'print STDOUT q{TLPERL-SAME=}, (lc($^X) eq lc($ENV{TLPERL_EXPECTED}) ? 1 : 0), qq{\n}'
-                $r = Invoke-WithFreshPath 'latexmk.exe' @('-e', $code, '-v') $docDir 300 @{ TLPERL_EXPECTED = $expectedExe }
-                Assert-True ($r.Output -match 'TLPERL-SAME=([01])') "keine Ausgabe des Interpreters: $($r.Output)"
+                $code = 'print STDOUT q{P4L-SAME=}, (lc($^X) eq lc($ENV{P4L_EXPECTED}) ? 1 : 0), qq{\n}'
+                $r = Invoke-WithFreshPath 'latexmk.exe' @('-e', $code, '-v') $docDir 300 @{ P4L_EXPECTED = $expectedExe }
+                Assert-True ($r.Output -match 'P4L-SAME=([01])') "keine Ausgabe des Interpreters: $($r.Output)"
                 $same = $Matches[1] -eq '1'
                 if (-not $perlBefore) { Assert-True $same "Latexmk verwendet NICHT $expectedExe" }
-                "verwendet TLPerl ($expectedExe): $same"
+                "verwendet Perl4LaTeX ($expectedExe): $same"
             } | Out-Null
 
             function Invoke-Latexmk([string[]]$Arguments) {
@@ -698,6 +734,16 @@ if ($Suite -contains 'Install') {
                 Assert-True (Test-Path -LiteralPath (Join-Path $docDir 'build\Übung mit Leerzeichen.pdf')) 'PDF fehlt'
                 'PDF erzeugt'
             } | Out-Null
+
+            Test-Case 'L8' 'latexindent formatiert ein Dokument (Umlaute, Leerzeichen)' 'eingerueckt, Umlaute erhalten' {
+                $name = 'Einrückung prüfen.tex'
+                [IO.File]::WriteAllText((Join-Path $docDir $name), "\begin{itemize}`n\item Grüße`n\end{itemize}`n", (New-Object Text.UTF8Encoding $false))
+                $r = Invoke-WithFreshPath 'latexindent.exe' @('-s', "-y=defaultIndent: '  '", '-o=formatiert.tex', $name) $docDir $LatexTimeoutSec
+                Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $($r.Output)"
+                $out = [IO.File]::ReadAllText((Join-Path $docDir 'formatiert.tex'), [Text.Encoding]::UTF8)
+                Assert-True ($out -match '(?m)^  \\item Grüße') "Unerwartetes Ergebnis: $out"
+                'eingerueckt, Umlaute korrekt'
+            } | Out-Null
         }
 
         # ------------------------------------------------------------------
@@ -712,7 +758,7 @@ if ($Suite -contains 'Install') {
             Remove-Item -LiteralPath $extra
             # Veraltete Dateien simulieren (wie nach einem Perl-Versionswechsel):
             # Sie stehen in der Dateiliste der "alten" Version, aber nicht im neuen Build.
-            $staleFiles = @('perl\lib\TLPerlVeraltetesModul.pm', 'perl\bin\perl540.dll')
+            $staleFiles = @('perl\lib\Perl4LaTeXVeraltetesModul.pm', 'perl\bin\perl540.dll')
             foreach ($s in $staleFiles) { Set-Content -LiteralPath (Join-Path $appDir $s) -Value 'alt' }
             [IO.File]::AppendAllText((Join-Path $appDir 'installed-files.txt'), ($staleFiles -join "`r`n") + "`r`n")
             $r = Invoke-Installer $Installer $installDirArg 'reinstall'
@@ -774,7 +820,7 @@ if ($Suite -contains 'Install') {
         # Anderes Perl VOR allen Eintraegen in den Benutzer-PATH (wie es z. B. ein
         # anderes Installationsprogramm tun koennte).
         $cur = Get-UserPathRaw
-        Test-Case 'P2' 'Anderes Perl hinter TLPerl' 'kein Vorranghinweis fuer das spaetere Perl' {
+        Test-Case 'P2' 'Anderes Perl hinter Perl4LaTeX' 'kein Vorranghinweis fuer das spaetere Perl' {
             $later = New-Item -ItemType Directory -Path (Join-Path $testRoot 'Later Perl')
             $probe = Join-Path $later.FullName 'perl.exe'
             Copy-Item -LiteralPath (Join-Path $otherBin 'perl.exe') -Destination $probe
@@ -809,7 +855,7 @@ if ($Suite -contains 'Install') {
             $u = Invoke-Uninstaller 'final'
             Assert-True $u.Finished 'Deinstallationseintrag noch vorhanden'
             Assert-True ($null -eq (Get-StateValue 'PathEntry')) 'Statusschluessel nicht entfernt'
-            Assert-True (-not (Test-Path -LiteralPath 'HKCU:\Software\TLPerl')) 'HKCU\Software\TLPerl nicht entfernt'
+            Assert-True (-not (Test-Path -LiteralPath 'HKCU:\Software\Perl4LaTeX')) 'HKCU\Software\Perl4LaTeX nicht entfernt'
             'ok'
         } | Out-Null
         Test-Case 'D2' 'Nur eigene Dateien entfernt' 'perl\, licenses\, README entfernt; Benutzerdatei bleibt' {
@@ -876,7 +922,7 @@ if ($Suite -contains 'Install') {
             Set-UserPathRaw $baseline
             $saved = $env:PERL5OPT
             try {
-                $env:PERL5OPT = '-MTLPerlMissingTestModule'
+                $env:PERL5OPT = '-MPerl4LaTeXMissingTestModule'
                 $r = Invoke-Installer $Installer $installDirArg 'failed-self-test'
             } finally { $env:PERL5OPT = $saved }
             Assert-True ($r.ExitCode -eq 10) "Exit-Code $($r.ExitCode)"

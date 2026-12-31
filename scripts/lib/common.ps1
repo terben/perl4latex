@@ -10,9 +10,6 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Fortschrittsbalken bremsen Invoke-WebRequest massiv
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-Add-Type -AssemblyName System.IO.Compression
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-
 $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 function Get-RepoRoot { return $script:RepoRoot }
@@ -43,8 +40,15 @@ function Get-Sha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
-function Get-Sha512([string]$Path) {
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA512).Hash.ToLowerInvariant()
+function Get-StringSha256([string]$Text) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))).Replace('-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+
+# SHA-256 einer Textdatei, unabhaengig von Zeilenenden (CRLF/LF je nach Git-Checkout).
+function Get-TextSha256([string]$Path) {
+    return Get-StringSha256 ([IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8).Replace("`r`n", "`n"))
 }
 
 function New-CleanDirectory([string]$Path) {
@@ -136,90 +140,29 @@ function Get-VerifiedDownload {
     throw ("Keine Quelle lieferte eine Datei mit der erwarteten Pruefsumme:`n  " + ($errors -join "`n  "))
 }
 
-# Liefert den einzigen Wurzelordner eines ZIP-Archivs (z. B. install-tl-20260301)
-# und prueft dabei alle Eintragsnamen auf unsichere Pfade (Zip-Slip).
-function Get-ZipRootFolder([System.IO.Compression.ZipArchive]$Zip) {
-    $roots = @{}
-    foreach ($e in $Zip.Entries) {
-        $name = $e.FullName
-        if ($name -match '(^|[\\/])\.\.([\\/]|$)' -or $name -match '^[\\/]' -or $name -match '^[A-Za-z]:' -or $name.Contains('\')) {
-            throw "Unsicherer Pfad im Archiv: '$name'"
-        }
-        $roots[($name -split '/')[0]] = $true
-    }
-    if ($roots.Count -ne 1) {
-        throw "Unerwartete Archivstruktur: erwartet genau einen Wurzelordner, gefunden: $(@($roots.Keys) -join ', ')"
-    }
-    return @($roots.Keys)[0]
+# Schreibt eine Liste "SHA-256 *relativer\Pfad" aller Dateien unterhalb von $Dir.
+function Write-FileManifest([string]$Dir, [string]$ManifestPath) {
+    $full = (Resolve-Path -LiteralPath $Dir).Path.TrimEnd('\')
+    $lines = Get-ChildItem -LiteralPath $full -Recurse -File -Force | Sort-Object FullName |
+        ForEach-Object { "$(Get-Sha256 $_.FullName) *$($_.FullName.Substring($full.Length + 1))" }
+    [IO.File]::WriteAllLines($ManifestPath, [string[]]$lines, (New-Object Text.UTF8Encoding $false))
 }
 
-# Extrahiert alle Dateien unterhalb von <Wurzel>/<SubPath>/ nach $Destination.
-# Gibt die Anzahl der extrahierten Dateien zurueck.
-function Expand-ZipSubtree {
-    param(
-        [Parameter(Mandatory)] [string]$ZipPath,
-        [Parameter(Mandatory)] [string]$SubPath,
-        [Parameter(Mandatory)] [string]$Destination
-    )
-    $destFull = [IO.Path]::GetFullPath($Destination).TrimEnd('\') + '\'
-    $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
-    try {
-        $root = Get-ZipRootFolder $zip
-        $prefix = "$root/$($SubPath.Trim('/'))/"
-        $count = 0
-        foreach ($e in $zip.Entries) {
-            if (-not $e.FullName.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
-            $rel = $e.FullName.Substring($prefix.Length)
-            if ($rel -eq '' -or $rel.EndsWith('/')) { continue }   # Verzeichniseintrag
-            $target = [IO.Path]::GetFullPath((Join-Path $destFull ($rel -replace '/', '\')))
-            if (-not $target.StartsWith($destFull, [StringComparison]::OrdinalIgnoreCase)) {
-                throw "Unsicherer Pfad im Archiv: '$($e.FullName)'"
-            }
-            $parent = Split-Path -Parent $target
-            if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $target, $false)
-            $count++
-        }
-        if ($count -eq 0) { throw "Das Archiv enthaelt keinen Ordner '$SubPath' unterhalb von '$root'." }
-        return $count
-    } finally {
-        $zip.Dispose()
+# Vergleicht $Dir mit der Liste. Liefert '' oder eine Beschreibung der ersten Abweichung.
+function Test-FileManifest([string]$Dir, [string]$ManifestPath) {
+    if (-not (Test-Path -LiteralPath $Dir)) { return "Ordner fehlt: $Dir" }
+    $full = (Resolve-Path -LiteralPath $Dir).Path.TrimEnd('\')
+    $want = @{}
+    foreach ($l in [IO.File]::ReadAllLines($ManifestPath)) { if ($l) { $want[$l.Substring(66)] = $l.Substring(0, 64) } }
+    if ($want.Count -eq 0) { return 'Dateiliste ist leer' }
+    foreach ($f in (Get-ChildItem -LiteralPath $full -Recurse -File -Force)) {
+        $rel = $f.FullName.Substring($full.Length + 1)
+        if (-not $want.ContainsKey($rel)) { return "ueberzaehlige Datei: $rel" }
+        if ((Get-Sha256 $f.FullName) -ne $want[$rel]) { return "veraenderte Datei: $rel" }
+        $want.Remove($rel)
     }
-}
-
-# Extrahiert eine einzelne Datei <Wurzel>/<RelPath> aus dem Archiv.
-function Expand-ZipFile([string]$ZipPath, [string]$RelPath, [string]$Destination) {
-    $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
-    try {
-        $root = Get-ZipRootFolder $zip
-        $entry = $zip.GetEntry("$root/$RelPath")
-        if (-not $entry) { throw "Datei '$RelPath' fehlt im Archiv." }
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $Destination, $true)
-    } finally {
-        $zip.Dispose()
-    }
-}
-
-# SHA-256 aller Dateien unterhalb von <Wurzel>/<SubPath>/ direkt aus dem ZIP
-# (ohne Entpacken). Ergebnis: Hashtable relativer Pfad -> Hash.
-function Get-ZipSubtreeHashes([string]$ZipPath, [string]$SubPath) {
-    $sha = [Security.Cryptography.SHA256]::Create()
-    $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
-    try {
-        $root = Get-ZipRootFolder $zip
-        $prefix = "$root/$($SubPath.Trim('/'))/"
-        $result = @{}
-        foreach ($e in $zip.Entries) {
-            if (-not $e.FullName.StartsWith($prefix, [StringComparison]::Ordinal) -or $e.FullName.EndsWith('/')) { continue }
-            $s = $e.Open()
-            try { $result[$e.FullName.Substring($prefix.Length)] = [BitConverter]::ToString($sha.ComputeHash($s)).Replace('-', '').ToLowerInvariant() }
-            finally { $s.Dispose() }
-        }
-        return $result
-    } finally {
-        $zip.Dispose()
-        $sha.Dispose()
-    }
+    if ($want.Count) { return "fehlende Datei: $(@($want.Keys)[0])" }
+    return ''
 }
 
 # Fuehrt ein Programm aus und liefert Exit-Code und gesamte Ausgabe (stdout+stderr).
@@ -242,7 +185,11 @@ function Invoke-Native {
     $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
     if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
     if ($Environment) {
-        foreach ($k in $Environment.Keys) { $psi.EnvironmentVariables[$k] = [string]$Environment[$k] }
+        # $null entfernt eine Variable ganz.
+        foreach ($k in $Environment.Keys) {
+            if ($null -eq $Environment[$k]) { $psi.EnvironmentVariables.Remove($k) }
+            else { $psi.EnvironmentVariables[$k] = [string]$Environment[$k] }
+        }
     }
     $p = [Diagnostics.Process]::Start($psi)
     $stdoutTask = $p.StandardOutput.ReadToEndAsync()
@@ -317,4 +264,13 @@ function Get-FreshPath {
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $user = [Environment]::GetEnvironmentVariable('Path', 'User')
     return (@($machine, $user) | Where-Object { $_ }) -join ';'
+}
+
+# Lizenztexte, die jedes Paket enthalten muss (relativ zu licenses\).
+function Get-RequiredLicenseFiles {
+    return @('THIRD-PARTY-NOTICES.md', 'perl\Artistic', 'perl\Copying', 'perl\README-LICENSING.txt',
+             'bundled\bzip2-LICENSE.txt', 'bundled\zlib-LICENSE.txt', 'bundled\Unicode-LICENSE.txt',
+             'modules\YAML-Tiny-LICENSE.txt', 'modules\File-HomeDir-LICENSE.txt', 'modules\File-Which-LICENSE.txt',
+             'compiler\GCC-COPYING.RUNTIME.txt', 'compiler\GCC-COPYING3.txt',
+             'compiler\MinGW-w64-runtime-COPYING.txt', 'compiler\winpthreads-COPYING.txt')
 }

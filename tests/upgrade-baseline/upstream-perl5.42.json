@@ -1,0 +1,75 @@
+{
+  "_comment": "NUR FUER TESTS: aelteres Perl, um einen echten Upgrade-Test (Perl 5.42.3 -> aktuelle Version) bauen zu koennen. Siehe docs/MAINTENANCE.md.",
+
+  "perl": {
+    "version": "5.42.3",
+    "archiveFileName": "perl-5.42.3.tar.gz",
+    "urls": [
+      "https://www.cpan.org/src/5.0/perl-5.42.3.tar.gz",
+      "https://cpan.metacpan.org/src/5.0/perl-5.42.3.tar.gz"
+    ],
+    "size": 20619668,
+    "sha256": "1137740985837b5cdf15f0cfab932279dcb4352f912fed6fc144e8b4f0823627",
+    "expectedArchname": "MSWin32-x64-multi-thread",
+    "verification": {
+      "method": "SHA-256 stimmt mit www.cpan.org (perl-5.42.3.tar.gz.sha256.txt) und mit der metaCPAN-API (checksum_sha256) ueberein. Keine Signaturpruefung.",
+      "verifiedOn": "2026-12-31"
+    }
+  },
+
+  "modules": [
+    {
+      "_comment": "Zusatzmodule fuer latexindent: reines Perl, unveraendert von CPAN. SHA-256 wie von metaCPAN angegeben.",
+      "name": "YAML::Tiny",
+      "version": "1.78",
+      "archiveFileName": "YAML-Tiny-1.78.tar.gz",
+      "urls": [
+        "https://cpan.metacpan.org/authors/id/E/ET/ETHER/YAML-Tiny-1.78.tar.gz",
+        "https://www.cpan.org/authors/id/E/ET/ETHER/YAML-Tiny-1.78.tar.gz"
+      ],
+      "size": 75887,
+      "sha256": "b6675c2a8a07bc0e82e3b2626ceb17b55e1329f29802de7a5149dd26ab189eee"
+    },
+    {
+      "name": "File::HomeDir",
+      "version": "1.006",
+      "archiveFileName": "File-HomeDir-1.006.tar.gz",
+      "urls": [
+        "https://cpan.metacpan.org/authors/id/R/RE/REHSACK/File-HomeDir-1.006.tar.gz",
+        "https://www.cpan.org/authors/id/R/RE/REHSACK/File-HomeDir-1.006.tar.gz"
+      ],
+      "size": 35855,
+      "sha256": "593737c62df0f6dab5d4122e0b4476417945bb6262c33eedc009665ef1548852"
+    },
+    {
+      "name": "File::Which",
+      "version": "1.27",
+      "archiveFileName": "File-Which-1.27.tar.gz",
+      "urls": [
+        "https://cpan.metacpan.org/authors/id/P/PL/PLICEASE/File-Which-1.27.tar.gz",
+        "https://www.cpan.org/authors/id/P/PL/PLICEASE/File-Which-1.27.tar.gz"
+      ],
+      "size": 25146,
+      "sha256": "3201f1a60e3f16484082e6045c896842261fc345de9fb2e620fd2a2c7af3a93a"
+    }
+  ],
+
+  "compiler": {
+    "name": "WinLibs GCC 16.2.0 (MinGW-w64 14.0.0, UCRT, POSIX-Threads), Release r3",
+    "version": "16.2.0",
+    "releaseTag": "16.2.0posix-23.1.3-14.0.0-ucrt-r3",
+    "archiveFileName": "winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip",
+    "urls": [
+      "https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-23.1.3-14.0.0-ucrt-r3/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip"
+    ],
+    "size": 276414382,
+    "sha256": "3c69305081e4a647144339a936244fcf7d3d9e558319e1ad7be2cd2886d4b6a1"
+  },
+
+  "innoSetup": {
+    "version": "7.1.1",
+    "url": "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
+    "sha256": "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0",
+    "authenticodeSubjectContains": "Pyrsys B.V."
+  }
+}

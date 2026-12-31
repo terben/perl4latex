@@ -1,6 +1,6 @@
 # Alles, was Skripte erzeugen oder herunterladen, gehört NICHT ins Repository.
 
-# Downloads, Staging (extrahiertes TLPerl), temporäre Testdaten
+# Downloads, Staging (Compiler, gebautes Perl), temporäre Testdaten
 /work/
 
 # Fertige Installer und Prüfsummen
@@ -9,6 +9,7 @@
 # Sicherheitshalber auch verstreute Archive/Installer
 *.zip
 *.tar.xz
+*.tar.gz
 *.exe
 *.msi
 *.part

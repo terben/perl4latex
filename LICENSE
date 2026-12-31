@@ -22,6 +22,6 @@ SOFTWARE.
 
 -------------------------------------------------------------------------------
 This license covers ONLY the installer project itself (build scripts, Inno Setup
-script, tests and documentation in this repository). It does NOT cover Perl,
-TLPerl or any other third-party component bundled in the built installer.
+script, tests and documentation in this repository). It does NOT cover Perl or
+any other third-party component bundled in the built installer.
 Those remain under their own licenses; see licenses/THIRD-PARTY-NOTICES.md.

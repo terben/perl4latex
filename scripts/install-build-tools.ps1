@@ -25,7 +25,7 @@ if (-not $InstallDir) { $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Inno
 $iscc = Join-Path $InstallDir 'ISCC.exe'
 # ISCC.exe traegt keine Versionsnummer in den Dateieigenschaften (0.0.0.0).
 # Daher merken wir uns die installierte Version in einer kleinen Markierungsdatei.
-$marker = Join-Path $InstallDir 'tlperl-build-tools.version'
+$marker = Join-Path $InstallDir 'perl4latex-build-tools.version'
 
 Write-Step "Inno Setup $($cfg.version) bereitstellen"
 if ((Test-Path -LiteralPath $iscc) -and (Test-Path -LiteralPath $marker)) {

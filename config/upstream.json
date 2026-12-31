@@ -1,32 +1,69 @@
 {
-  "_comment": "Zentrale Upstream-Konfiguration. Nur diese Datei muss bei einem gewoehnlichen TLPerl-Update angepasst werden (am besten mit scripts/update-upstream.ps1). Siehe docs/MAINTENANCE.md.",
+  "_comment": "Zentrale Upstream-Konfiguration: Perl-Quellcode, Compiler, Inno Setup. Nur diese Datei muss bei einem gewoehnlichen Update angepasst werden (Perl am besten mit scripts/update-upstream.ps1). Siehe docs/MAINTENANCE.md.",
 
-  "texlive": {
-    "release": "2026",
-    "snapshot": "20260301",
-    "description": "TeX Live 2026, Release-Schnappschuss des Netzwerkinstallers (install-tl.zip) im dauerhaften historic-Archiv von TUG",
-    "archiveFileName": "install-tl-2026-20260301.zip",
+  "perl": {
+    "version": "5.44.0",
+    "archiveFileName": "perl-5.44.0.tar.gz",
     "urls": [
-      "https://ftp.tu-chemnitz.de/pub/tug/historic/systems/texlive/2026/install-tl.zip",
-      "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2026/install-tl.zip"
+      "https://www.cpan.org/src/5.0/perl-5.44.0.tar.gz",
+      "https://cpan.metacpan.org/src/5.0/perl-5.44.0.tar.gz"
     ],
-    "size": 25736787,
-    "sha256": "16894548ee3812727581dde08ceb7053d0e4a64bfdbdef2e9dd152930664de93",
-    "tlperlSubdir": "tlpkg/tlperl",
-    "expectedFileCount": 2002,
-    "expectedPerlVersion": "5.42.0",
+    "size": 21265451,
+    "sha256": "3b855066b92491cb40e86affb1ca57d1a388aa43e51b91c7806a32c2f65f96c3",
     "expectedArchname": "MSWin32-x64-multi-thread",
     "verification": {
-      "method": "Inhalt von tlpkg/tlperl (2002 Dateien) per SHA-256 dateiweise identisch mit tlpkg/tlperl im GPG-signierten aktuellen tlnet-Installer (install-tl.zip.sha512.asc, Schluessel C78B82D8C79512F79CC0D7C80D5E5D9106BAB6BC)",
-      "referenceArchive": "https://ftp.tu-chemnitz.de/pub/tex/systems/texlive/tlnet/install-tl.zip (install-tl-20261222)",
-      "verifiedOn": "2026-12-22"
+      "method": "SHA-256 stimmt mit www.cpan.org (perl-5.44.0.tar.gz.sha256.txt) und mit der metaCPAN-API (checksum_sha256) ueberein. Keine Signaturpruefung.",
+      "verifiedOn": "2026-12-31"
     }
   },
 
-  "texliveSigningKey": {
-    "fingerprint": "C78B82D8C79512F79CC0D7C80D5E5D9106BAB6BC",
-    "file": "config/texlive-signing-key.asc",
-    "referenceMirror": "https://ftp.tu-chemnitz.de/pub/tex/systems/texlive/tlnet"
+  "modules": [
+    {
+      "_comment": "Zusatzmodule fuer latexindent: reines Perl, unveraendert von CPAN. SHA-256 wie von metaCPAN angegeben.",
+      "name": "YAML::Tiny",
+      "version": "1.78",
+      "archiveFileName": "YAML-Tiny-1.78.tar.gz",
+      "urls": [
+        "https://cpan.metacpan.org/authors/id/E/ET/ETHER/YAML-Tiny-1.78.tar.gz",
+        "https://www.cpan.org/authors/id/E/ET/ETHER/YAML-Tiny-1.78.tar.gz"
+      ],
+      "size": 75887,
+      "sha256": "b6675c2a8a07bc0e82e3b2626ceb17b55e1329f29802de7a5149dd26ab189eee"
+    },
+    {
+      "name": "File::HomeDir",
+      "version": "1.006",
+      "archiveFileName": "File-HomeDir-1.006.tar.gz",
+      "urls": [
+        "https://cpan.metacpan.org/authors/id/R/RE/REHSACK/File-HomeDir-1.006.tar.gz",
+        "https://www.cpan.org/authors/id/R/RE/REHSACK/File-HomeDir-1.006.tar.gz"
+      ],
+      "size": 35855,
+      "sha256": "593737c62df0f6dab5d4122e0b4476417945bb6262c33eedc009665ef1548852"
+    },
+    {
+      "name": "File::Which",
+      "version": "1.27",
+      "archiveFileName": "File-Which-1.27.tar.gz",
+      "urls": [
+        "https://cpan.metacpan.org/authors/id/P/PL/PLICEASE/File-Which-1.27.tar.gz",
+        "https://www.cpan.org/authors/id/P/PL/PLICEASE/File-Which-1.27.tar.gz"
+      ],
+      "size": 25146,
+      "sha256": "3201f1a60e3f16484082e6045c896842261fc345de9fb2e620fd2a2c7af3a93a"
+    }
+  ],
+
+  "compiler": {
+    "name": "WinLibs GCC 16.2.0 (MinGW-w64 14.0.0, UCRT, POSIX-Threads), Release r3",
+    "version": "16.2.0",
+    "releaseTag": "16.2.0posix-23.1.3-14.0.0-ucrt-r3",
+    "archiveFileName": "winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip",
+    "urls": [
+      "https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-23.1.3-14.0.0-ucrt-r3/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip"
+    ],
+    "size": 276414382,
+    "sha256": "3c69305081e4a647144339a936244fcf7d3d9e558319e1ad7be2cd2886d4b6a1"
   },
 
   "innoSetup": {

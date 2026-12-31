@@ -2,7 +2,7 @@
 .SYNOPSIS
     NUR FUER DIE TESTUMGEBUNG (CI): installiert MiKTeX benutzerbezogen, damit die
     Latexmk-/LaTeX-Tests laufen koennen. MiKTeX ist KEIN Bestandteil des
-    TLPerl-Installers.
+    Perl4LaTeX-Installers.
 
 .DESCRIPTION
     - Laedt das in tests\ci\miktex.json festgelegte MiKTeX-Setup.

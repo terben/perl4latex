@@ -12,3 +12,4 @@
 *.yml  text eol=lf
 *.asc  text eol=lf
 licenses/** -text
+*.pl   text eol=lf

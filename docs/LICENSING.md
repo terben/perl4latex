@@ -1,86 +1,71 @@
 # Lizenzen und Weiterverteilung
 
 > Hinweis: Dies ist eine sorgfältige technische Zusammenstellung, **keine
-> Rechtsberatung**. Offene Punkte sind am Ende ausdrücklich aufgeführt.
+> Rechtsberatung**.
 
 ## Was wird weiterverteilt?
 
-Der Installer enthält den Ordner `tlpkg/tlperl` aus dem offiziellen
-TeX-Live-Netzwerkinstaller – **unverändert** – sowie eigene Begleitdateien.
+Der Installer enthält ein Perl, das dieses Projekt selbst aus dem unveränderten
+offiziellen Quellcode baut, sowie eigene Begleitdateien.
 
 | Bestandteil | Lizenz | Wie erfüllt |
 |---|---|---|
 | Eigener Code (Skripte, `.iss`, Doku, Tests) | MIT (`LICENSE`) | Lizenztext im Repository und als `licenses/INSTALLER-LICENSE.txt` installiert |
-| Perl 5.42.0 (Interpreter, Kernmodule) | GPL ≥ 1 **oder** Artistic License 1.0 (Wahl des Empfängers) | `Artistic`, `Copying` (GPL 1) und der Lizenzabschnitt der Perl-README werden installiert; Copyright-Hinweise in den Moduldateien bleiben unverändert |
-| CPAN-Module in `site/lib` (LWP, URI, HTTP::*, JSON, Cpanel::JSON::XS, Try::Tiny, TimeDate, Clone, Win32API, …) | überwiegend „same terms as Perl itself“ | Lizenzhinweise stehen in den unveränderten Moduldateien |
-| Mozilla::CA (`cacert.pem`) | MPL 2.0 | MPL-Text wird installiert; die Datei liegt im Quelltextformat vor (MPL §3.1 erfüllt) |
-| `vcruntime140.dll`, `vcruntime140_1.dll` | Microsoft-Lizenzbedingungen (Visual C++ Redistributable) | Unverändert aus TeX Live übernommen – siehe offene Frage 2 |
-| TeX-Live-Zusammenstellung | `LICENSE.TL` | `LICENSE.TL` wird installiert; Hinweis „kein offizielles TeX-Live-Produkt“ in README und Notices |
+| Perl 5.44.0 (Interpreter, mitgelieferte Module) | GPL ≥ 1 **oder** Artistic License 1.0 | `Artistic`, `Copying` (GPL 1) und der Lizenzabschnitt der Perl-README werden installiert; Copyright-Hinweise in den Moduldateien bleiben erhalten |
+| YAML::Tiny, File::HomeDir, File::Which (unverändert von CPAN) | wie Perl | Lizenztexte werden installiert (`licenses/modules/`); Copyright-Hinweise bleiben in den Dateien |
+| zlib, bzip2, Unicode-Daten (Teil des Perl-Quellcodes) | zlib-, bzip2-, Unicode-Lizenz | Lizenztexte werden installiert (`licenses/bundled/`) |
+| GCC-Laufzeit (libgcc, libstdc++), statisch eingebunden | GPL 3 mit GCC Runtime Library Exception 3.1 | Die Ausnahme erlaubt die Weitergabe von Programmen, die mit GCC regulär kompiliert wurden, unter beliebigen Bedingungen. Texte werden installiert (`licenses/compiler/`) |
+| MinGW-w64-Laufzeit und winpthreads, statisch eingebunden | mehrere freizügige Lizenzen (BSD-/MIT-artig, siehe Texte) | Copyright-Hinweise werden installiert (`licenses/compiler/`) |
 
-`LICENSE.TL` verlangt bei Weitergabe veränderter Distributionen, Änderungen
-deutlich zu kennzeichnen und nicht den Eindruck eines offiziellen Produkts zu
-erwecken; ein eigenes Copyright auf das Gesamtpaket ist ausdrücklich untersagt.
-Umsetzung: Die MIT-Lizenz gilt **nur** für den eigenen Projektcode (steht so in
-`LICENSE` und `THIRD-PARTY-NOTICES.md`); die README nennt Herkunft und
-„inoffiziell“; die einzigen Ergänzungen (README, JSON-Info, Lizenzordner,
-Deinstaller) sind in `THIRD-PARTY-NOTICES.md` aufgeführt.
+**Microsoft-DLLs werden nicht weiterverteilt.** Das Perl verwendet nur DLLs, die
+zu Windows 10/11 gehören. Jeder Build prüft das (`scripts/lib/check-imports.pl`).
 
 **Für das Gesamtpaket gibt es keine einheitliche Lizenz.** Formulierungen wie
-„TLPerl-Installer ist MIT-lizenziert“ ohne diesen Zusatz sind zu vermeiden.
+„Perl4LaTeX ist MIT-lizenziert“ ohne diesen Zusatz sind zu vermeiden.
 
-## Quellcode
+## Perl unter der Artistic License
 
-* Wählt man für Perl die **Artistic License**, genügt bei Weitergabe von
-  Programmdateien u. a. die Angabe, wo die Standardversion erhältlich ist (§ 4a).
-* Wählt man die **GPL**, muss der Quellcode verfügbar gemacht werden.
-* Umsetzung: `THIRD-PARTY-NOTICES.md` nennt den Perl-5.42.0-Quellcode auf CPAN
-  (mit SHA-256) und den Ort der TLPerl-Bauquellen im TeX-Live-Repository
-  (`Master/source/tlperl`, laut `README.TEXLIVE`).
-* Entscheidung (30.12.2026): Dieses Projekt gibt Perl unter der **Artistic
-  License** weiter. Der Perl-Quellcode wird Releases daher nicht beigelegt,
-  vorbehaltlich der offenen Frage 1.
+Entscheidung (30.12.2026): Dieses Projekt gibt Perl unter der **Artistic
+License 1.0** weiter. Der Perl-Quellcode liegt Releases nicht bei.
+
+* § 4a erlaubt die Weitergabe als Programmdatei, wenn die Standardversion
+  verteilt und angegeben wird, wo sie erhältlich ist. Der C- und Perl-Quellcode
+  wird **unverändert** kompiliert. `THIRD-PARTY-NOTICES.md` und die installierte
+  `README.txt` nennen URL und SHA-256 des Quellcodes auf CPAN.
+* Zwei beim Bau erzeugte Dateien (`Config.pm`, `Config_heavy.pl`) werden angepasst,
+  damit Perl in jedem Ordner läuft. Dokumentation und Entwicklerdateien sind
+  weggelassen. Nach § 3 sind solche Änderungen zu kennzeichnen und öffentlich
+  zugänglich zu machen: Beide Dateien enthalten einen Hinweis, das Skript
+  `scripts/lib/relocate-config.pl` liegt im öffentlichen Repository, und
+  `THIRD-PARTY-NOTICES.md` beschreibt alle Abweichungen.
+* **Auslegungsfrage:** Ob ein so angepasstes Paket noch ganz als „Standard
+  Version“ gilt, sagt die Lizenz nicht ausdrücklich. TeX Live passt dieselben
+  zwei Dateien an. Wer jeden Zweifel vermeiden will, hängt das unveränderte
+  Quellarchiv `perl-5.44.0.tar.gz` (21 MB) zusätzlich an das GitHub-Release an;
+  zusammen mit den öffentlichen Skripten ist dann auch § 4b erfüllt.
 
 ## Inno Setup
 
 Inno Setup ist ein Werkzeug; der erzeugte Installer enthält nur die
 Inno-Setup-Laufzeit. Lizenz: „Permission is granted to anyone to use this
 software for any purpose, including commercial applications“ (Copyright-Hinweise
-dürfen nicht entfernt werden). Die Hersteller **bitten** kommerzielle Nutzer
-(Organisationen/Freiberufler mit mehr als 5000 USD Jahresumsatz, die Inno Setup
-für gewinnorientierte Arbeit nutzen), eine Lizenz zu kaufen – laut FAQ
-„not strictly required“.
+dürfen nicht entfernt werden). Die Hersteller **bitten** kommerzielle Nutzer,
+eine Lizenz zu kaufen (laut FAQ „not strictly required“). Das Projekt ist
+kostenlos und nicht gewinnorientiert; die Bitte betrifft es daher nicht.
+
+## Warum nicht mehr TLPerl aus TeX Live?
+
+Bis zum 30.12.2026 sollte der Installer TLPerl aus TeX Live weiterverteilen.
+TLPerl ist mit Visual Studio gebaut und enthält `vcruntime140.dll` und
+`vcruntime140_1.dll` von Microsoft. Diese DLLs dürfen nur
+[lizenzierte Visual-Studio-Nutzer](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170)
+und deren Distributoren weitergeben. Eine Anfrage auf der Liste `tex-live@tug.org`
+im Dezember 2026 ergab: TeX Live hat gegen die Weitergabe nichts einzuwenden, die
+Rechte an den Microsoft-DLLs ließen sich dort aber nicht sicher klären. Deshalb
+baut dieses Projekt Perl selbst mit GCC/MinGW-w64. Damit entfallen die Microsoft-DLLs,
+die TeX-Live-Bestandteile und auch der Name TLPerl.
 
 ## Offene Fragen
 
-Zu beiden Punkten hat der Projektbetreiber Ende Dezember 2026 die Liste
-`tex-live@tug.org` angefragt. **Eine Antwort steht aus.** Nach Eingang hier mit
-Datum und Archivlink festhalten.
-
-1. **Unveränderte Perl-Quellen:** § 4a der Artistic License (Weitergabe ohne
-   Quellcode) gilt für die „Standard Version“. `perl -V` zeigt keine Patches, das
-   ist aber kein Beweis. Die Bauquellen von TLPerl (`Master/source/tlperl`)
-   konnten wegen HTTP 403 auf tug.org nicht automatisiert eingesehen werden.
-   Verwendet TeX Live eigene Patches, ist neu zu prüfen, ob Quellcode
-   beizulegen ist.
-2. **Visual-C++-Laufzeit:** Microsoft beschränkt die Weitergabe von
-   `vcruntime140.dll` und `vcruntime140_1.dll` auf
-   [lizenzierte Visual-Studio-Nutzer](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170).
-   Diese dürfen sie auch den Distributoren ihrer Anwendungen erlauben
-   ([Lizenz von Visual Studio Community 2022](https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/),
-   „Distributable Code“, „Third Party Distribution“). Zu klären:
-   * Wurde TLPerl mit einem lizenzierten Visual Studio gebaut, und ist das
-     TeX-Live-Team mit der Weitergabe durch dieses Projekt einverstanden?
-   * Die Lizenz verlangt, dass Distributoren und Endnutzer Bedingungen
-     zustimmen, die die DLLs schützen. Der Installer zeigt bisher keine
-     Lizenzseite. Vorschlag: eine kurze Seite ergänzen (noch nicht entschieden).
-
-   Ausweichlösung bei Ablehnung oder ausbleibender Antwort: Perl selbst mit
-   MinGW-w64 bauen; dann entfallen die Microsoft-DLLs.
-
-## Geklärt (30.12.2026)
-
-* **Inno-Setup-Lizenzbitte:** Das Projekt ist kostenlos und nicht
-  gewinnorientiert und an kein kommerzielles Produkt gebunden. Die Bitte an
-  kommerzielle Nutzer betrifft es daher nicht.
-* **Copyright-Inhaber** in `LICENSE` und Herausgeber des Installers:
-  Thomas Erben.
+Keine, die ein Release verhindern. Die Auslegungsfrage zur „Standard Version“
+steht oben.

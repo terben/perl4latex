@@ -1,9 +1,9 @@
 ﻿; =============================================================================
-;  TLPerl-Installer - Inno-Setup-Skript
+;  Perl4LaTeX-Installer - Inno-Setup-Skript
 ; =============================================================================
 ;  Nicht direkt kompilieren, sondern ueber  scripts\build.ps1  bauen.
 ;  build.ps1 liest config\project.json und das Staging-Ergebnis von
-;  fetch-tlperl.ps1 und uebergibt alle Werte als /D-Definitionen an ISCC.
+;  stage-perl.ps1 und uebergibt alle Werte als /D-Definitionen an ISCC.
 ;
 ;  Benoetigt Inno Setup 7 (Version: siehe config\upstream.json -> innoSetup).
 ;  Datei muss als UTF-8 MIT BOM gespeichert sein (Umlaute in den Meldungen).
@@ -44,7 +44,7 @@ AppPublisherURL={#ProjectUrl}
 AppSupportURL={#ProjectUrl}
 AppUpdatesURL={#ProjectUrl}
 #endif
-AppComments=Perl {#PerlVersion} (TLPerl aus TeX Live {#TLRelease}) fuer Latexmk/MiKTeX
+AppComments=Kompaktes Perl {#PerlVersion} fuer Latexmk/MiKTeX
 VersionInfoVersion={#AppVersionNumeric}
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersionNumeric}
@@ -58,8 +58,8 @@ DisableDirPage=auto
 DisableProgramGroupPage=yes
 DisableWelcomePage=yes
 
-; --- Plattform: TLPerl ist ein 64-Bit-x64-Programm. Laeuft auch auf ARM64
-;     (Windows 11, x64-Emulation). TeX Live unterstuetzt offiziell Windows 10+.
+; --- Plattform: 64-Bit-x64-Programm. Laeuft auch auf ARM64 (Windows 11,
+;     x64-Emulation). Ab Windows 10 ist die noetige C-Laufzeit (UCRT) vorhanden.
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -93,35 +93,35 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 
 [CustomMessages]
-en.ErrNonAnsiPath=The selected folder contains characters that Perl cannot handle on this system:%n%n%1%n%nPerl (and therefore Latexmk) only works in folders whose names can be written in the Windows system code page. Please choose a folder with a simpler name, for example:%n%nC:\TLPerl
-de.ErrNonAnsiPath=Der gewählte Ordner enthält Zeichen, mit denen Perl auf diesem System nicht umgehen kann:%n%n%1%n%nPerl (und damit Latexmk) funktioniert nur in Ordnern, deren Name in der Windows-Systemcodepage darstellbar ist. Bitte wählen Sie einen Ordner mit einfacherem Namen, zum Beispiel:%n%nC:\TLPerl
+en.ErrNonAnsiPath=The selected folder contains characters that Perl cannot handle on this system:%n%n%1%n%nPerl (and therefore Latexmk) only works in folders whose names can be written in the Windows system code page. Please choose a folder with a simpler name, for example:%n%nC:\Perl4LaTeX
+de.ErrNonAnsiPath=Der gewählte Ordner enthält Zeichen, mit denen Perl auf diesem System nicht umgehen kann:%n%n%1%n%nPerl (und damit Latexmk) funktioniert nur in Ordnern, deren Name in der Windows-Systemcodepage darstellbar ist. Bitte wählen Sie einen Ordner mit einfacherem Namen, zum Beispiel:%n%nC:\Perl4LaTeX
 en.ErrBadChar=The folder name must not contain a semicolon or a percent sign:%n%n%1
 de.ErrBadChar=Der Ordnername darf kein Semikolon und kein Prozentzeichen enthalten:%n%n%1
 en.ErrTooLong=The folder path is too long (%2 characters, at most %3 allowed):%n%n%1
 de.ErrTooLong=Der Ordnerpfad ist zu lang (%2 Zeichen, höchstens %3 erlaubt):%n%n%1
-en.ErrNotEmpty=The folder already exists and contains other files:%n%n%1%n%nTo protect your files, TLPerl can only be installed into an empty folder, a new folder or an existing TLPerl folder.
-de.ErrNotEmpty=Der Ordner existiert bereits und enthält andere Dateien:%n%n%1%n%nZum Schutz Ihrer Dateien kann TLPerl nur in einen leeren Ordner, einen neuen Ordner oder einen bestehenden TLPerl-Ordner installiert werden.
+en.ErrNotEmpty=The folder already exists and contains other files:%n%n%1%n%nTo protect your files, Perl4LaTeX can only be installed into an empty folder, a new folder or an existing Perl4LaTeX folder.
+de.ErrNotEmpty=Der Ordner existiert bereits und enthält andere Dateien:%n%n%1%n%nZum Schutz Ihrer Dateien kann Perl4LaTeX nur in einen leeren Ordner, einen neuen Ordner oder einen bestehenden Perl4LaTeX-Ordner installiert werden.
 en.ReadyPath=The following folder will be added to the PATH of your user account (other entries remain unchanged):
 de.ReadyPath=Folgender Ordner wird zum PATH Ihres Benutzerkontos hinzugefügt (alle anderen Einträge bleiben unverändert):
 en.OtherPerl=Note: another Perl installation was found. It comes first in the PATH and will therefore continue to be used. It is neither changed nor disabled:
-de.OtherPerl=Hinweis: Es wurde bereits eine andere Perl-Installation gefunden. Sie steht im PATH vor TLPerl und wird deshalb weiterhin verwendet. Sie wird weder verändert noch deaktiviert:
-en.PerlEnvVars=Note: the following environment variables are set and may interfere with TLPerl:
-de.PerlEnvVars=Hinweis: Folgende Umgebungsvariablen sind gesetzt und können TLPerl stören:
-en.FinishedText=TLPerl has been installed successfully.%n%nIMPORTANT: Close Visual Studio Code completely (all windows) and start it again. Also close any open command prompt or PowerShell windows. Only newly started programs will find Perl.%n%nTo check, open a new PowerShell window and type:%n    perl -v%n    latexmk -v
-de.FinishedText=TLPerl wurde erfolgreich installiert.%n%nWICHTIG: Beenden Sie Visual Studio Code vollständig (alle Fenster) und starten Sie es neu. Schließen Sie auch geöffnete Eingabeaufforderungen und PowerShell-Fenster. Nur neu gestartete Programme finden Perl.%n%nZur Kontrolle in einem neuen PowerShell-Fenster eingeben:%n    perl -v%n    latexmk -v
+de.OtherPerl=Hinweis: Es wurde bereits eine andere Perl-Installation gefunden. Sie steht im PATH vor Perl4LaTeX und wird deshalb weiterhin verwendet. Sie wird weder verändert noch deaktiviert:
+en.PerlEnvVars=Note: the following environment variables are set and may interfere with Perl4LaTeX:
+de.PerlEnvVars=Hinweis: Folgende Umgebungsvariablen sind gesetzt und können Perl4LaTeX stören:
+en.FinishedText=Perl4LaTeX has been installed successfully.%n%nIMPORTANT: Close Visual Studio Code completely (all windows) and start it again. Also close any open command prompt or PowerShell windows. Only newly started programs will find Perl.%n%nTo check, open a new PowerShell window and type:%n    perl -v%n    latexmk -v
+de.FinishedText=Perl4LaTeX wurde erfolgreich installiert.%n%nWICHTIG: Beenden Sie Visual Studio Code vollständig (alle Fenster) und starten Sie es neu. Schließen Sie auch geöffnete Eingabeaufforderungen und PowerShell-Fenster. Nur neu gestartete Programme finden Perl.%n%nZur Kontrolle in einem neuen PowerShell-Fenster eingeben:%n    perl -v%n    latexmk -v
 en.FinishedOtherPerl=Another Perl installation comes first in the PATH and will be used by Latexmk:
-de.FinishedOtherPerl=Eine andere Perl-Installation steht im PATH vor TLPerl und wird von Latexmk verwendet:
-en.SelfTestFailed=TLPerl was copied, but the self-test failed: perl.exe could not be started or could not load its modules.%n%nPossible causes: security software blocked the program, or the environment variable PERL5LIB points to another Perl installation.%n%nPlease fix the cause and then run this Setup again. TLPerl is only added to the PATH after a successful self-test.%n%nSee "Troubleshooting" in the documentation.
-de.SelfTestFailed=TLPerl wurde kopiert, aber der Selbsttest ist fehlgeschlagen: perl.exe konnte nicht gestartet werden oder seine Module nicht laden.%n%nMögliche Ursachen: Eine Sicherheitssoftware hat das Programm blockiert, oder die Umgebungsvariable PERL5LIB verweist auf eine andere Perl-Installation.%n%nBitte beheben Sie die Ursache und führen Sie dieses Setup danach erneut aus. Erst nach einem erfolgreichen Selbsttest wird TLPerl in den PATH eingetragen.%n%nSiehe „Problemlösung“ in der Anleitung.
+de.FinishedOtherPerl=Eine andere Perl-Installation steht im PATH vor Perl4LaTeX und wird von Latexmk verwendet:
+en.SelfTestFailed=Perl4LaTeX was copied, but the self-test failed: perl.exe could not be started or could not load its modules.%n%nPossible causes: security software blocked the program, or the environment variable PERL5LIB points to another Perl installation.%n%nPlease fix the cause and then run this Setup again. Perl4LaTeX is only added to the PATH after a successful self-test.%n%nSee "Troubleshooting" in the documentation.
+de.SelfTestFailed=Perl4LaTeX wurde kopiert, aber der Selbsttest ist fehlgeschlagen: perl.exe konnte nicht gestartet werden oder seine Module nicht laden.%n%nMögliche Ursachen: Eine Sicherheitssoftware hat das Programm blockiert, oder die Umgebungsvariable PERL5LIB verweist auf eine andere Perl-Installation.%n%nBitte beheben Sie die Ursache und führen Sie dieses Setup danach erneut aus. Erst nach einem erfolgreichen Selbsttest wird Perl4LaTeX in den PATH eingetragen.%n%nSiehe „Problemlösung“ in der Anleitung.
 en.PathWriteFailed=The PATH of your user account could not be changed. Please add the following folder manually:%n%n%1
 de.PathWriteFailed=Der PATH Ihres Benutzerkontos konnte nicht geändert werden. Bitte fügen Sie folgenden Ordner manuell hinzu:%n%n%1
 
-en.ErrUpgrade=The folder contains a TLPerl installation that Setup cannot upgrade:%n%n%1%n%nPlease uninstall TLPerl first (Windows Settings > Apps). Then move any files remaining in this folder to another place and start this Setup again.
-de.ErrUpgrade=Der Ordner enthält eine TLPerl-Installation, die das Setup nicht aktualisieren kann:%n%n%1%n%nBitte deinstallieren Sie TLPerl zuerst (Windows-Einstellungen > Apps). Verschieben Sie danach übrig gebliebene Dateien aus diesem Ordner an einen anderen Ort und starten Sie dieses Setup erneut.
-en.ErrOtherDir=TLPerl is already installed in another folder:%n%n%1%n%nPlease choose that folder, or uninstall TLPerl first (Windows Settings > Apps).
-de.ErrOtherDir=TLPerl ist bereits in einem anderen Ordner installiert:%n%n%1%n%nBitte wählen Sie diesen Ordner oder deinstallieren Sie TLPerl zuerst (Windows-Einstellungen > Apps).
-en.ErrExtraFile=The TLPerl folder contains a file or folder that does not belong to TLPerl. It would be deleted during the upgrade:%n%n%1%n%nPlease move it to a place outside the TLPerl folder and start this Setup again. If there are more such files, Setup will report them one after another.
-de.ErrExtraFile=Der TLPerl-Ordner enthält eine Datei oder einen Ordner, der nicht zu TLPerl gehört. Beim Aktualisieren würde er gelöscht:%n%n%1%n%nBitte verschieben Sie ihn an einen Ort außerhalb des TLPerl-Ordners und starten Sie dieses Setup erneut. Gibt es weitere solche Dateien, meldet das Setup sie nacheinander.
+en.ErrUpgrade=The folder contains a Perl4LaTeX installation that Setup cannot upgrade:%n%n%1%n%nPlease uninstall Perl4LaTeX first (Windows Settings > Apps). Then move any files remaining in this folder to another place and start this Setup again.
+de.ErrUpgrade=Der Ordner enthält eine Perl4LaTeX-Installation, die das Setup nicht aktualisieren kann:%n%n%1%n%nBitte deinstallieren Sie Perl4LaTeX zuerst (Windows-Einstellungen > Apps). Verschieben Sie danach übrig gebliebene Dateien aus diesem Ordner an einen anderen Ort und starten Sie dieses Setup erneut.
+en.ErrOtherDir=Perl4LaTeX is already installed in another folder:%n%n%1%n%nPlease choose that folder, or uninstall Perl4LaTeX first (Windows Settings > Apps).
+de.ErrOtherDir=Perl4LaTeX ist bereits in einem anderen Ordner installiert:%n%n%1%n%nBitte wählen Sie diesen Ordner oder deinstallieren Sie Perl4LaTeX zuerst (Windows-Einstellungen > Apps).
+en.ErrExtraFile=The Perl4LaTeX folder contains a file or folder that does not belong to Perl4LaTeX. It would be deleted during the upgrade:%n%n%1%n%nPlease move it to a place outside the Perl4LaTeX folder and start this Setup again. If there are more such files, Setup will report them one after another.
+de.ErrExtraFile=Der Perl4LaTeX-Ordner enthält eine Datei oder einen Ordner, der nicht zu Perl4LaTeX gehört. Beim Aktualisieren würde er gelöscht:%n%n%1%n%nBitte verschieben Sie ihn an einen Ort außerhalb des Perl4LaTeX-Ordners und starten Sie dieses Setup erneut. Gibt es weitere solche Dateien, meldet das Setup sie nacheinander.
 
 [InstallDelete]
 ; Vor jeder (Neu-)Installation bzw. jedem Upgrade den kompletten Perl-Ordner
@@ -137,7 +137,7 @@ Source: "{#StageDir}\installed-files.txt"; DestDir: "{app}"; Flags: ignoreversio
 Source: "{#StageDir}\perl\*"; DestDir: "{app}\perl"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#StageDir}\TLPerl-Installer.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\Perl4LaTeX-Installer.json"; DestDir: "{app}"; Flags: ignoreversion
 
 [UninstallDelete]
 ; Nur leere Ordner entfernen - niemals fremde Dateien.
@@ -146,10 +146,10 @@ Type: dirifempty; Name: "{app}"
 [Code]
 const
   { Hier merkt sich der Installer, welchen PATH-Eintrag ER SELBST hinzugefuegt hat. }
-  StateKey = 'Software\TLPerl\Installer';
+  StateKey = 'Software\Perl4LaTeX\Installer';
   UserEnvKey = 'Environment';
   MachineEnvKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
-  MarkerFile = 'TLPerl-Installer.json';
+  MarkerFile = 'Perl4LaTeX-Installer.json';
   MaxPathChars = 259;
 
 var
@@ -157,7 +157,7 @@ var
   PerlEnvVars: String;   { gesetzte PERL5LIB/PERLLIB/PERL5OPT }
   SeenOwnBin: Boolean;
   SetupProblem: String;
-  ExtraFile: String;     { erste Datei im Zielordner, die nicht zu TLPerl gehoert }
+  ExtraFile: String;     { erste Datei im Zielordner, die nicht zu Perl4LaTeX gehoert }
 
 { ---------------------------------------------------------------------------
   Hilfsfunktionen fuer PATH-Listen
@@ -272,7 +272,7 @@ end;
   --------------------------------------------------------------------------- }
 
 { True, wenn S verlustfrei in der Windows-ANSI-Codepage darstellbar ist.
-  TLPerl ermittelt seine Modulpfade (@INC) ueber ANSI-Funktionen; bei anderen
+  Perl4LaTeX ermittelt seine Modulpfade (@INC) ueber ANSI-Funktionen; bei anderen
   Zeichen findet Perl seine eigenen Module nicht mehr (getestet). }
 function IsAnsiRepresentable(const S: String): Boolean;
 var
@@ -663,6 +663,6 @@ begin
     else
       Log('Kein vom Installer angelegter PATH-Eintrag vermerkt; PATH bleibt unveraendert.');
     RegDeleteKeyIncludingSubkeys(HKCU, StateKey);
-    RegDeleteKeyIfEmpty(HKCU, 'Software\TLPerl');
+    RegDeleteKeyIfEmpty(HKCU, 'Software\Perl4LaTeX');
   end;
 end;

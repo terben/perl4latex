@@ -1,150 +1,120 @@
-# Recherche: TLPerl als eigenständige Perl-Laufzeit für Latexmk/MiKTeX
+# Recherche: ein kleines Perl für Latexmk und MiKTeX
 
-Stand: 22.12.2026. Alle Aussagen wurden – soweit nicht anders vermerkt – durch
-eigene Prüfung der offiziellen Dateien belegt (Download, Entpacken, Ausführen).
-Die Webseiten von tug.org verweigern automatisierten Abrufen den Zugriff (HTTP 403);
-deshalb stützt sich diese Recherche vorrangig auf die **offiziellen Dateien selbst**
-(Archive, Skripte, Schlüssel, README-Dateien), die über die CTAN-/TUG-Mirrors
-abrufbar sind.
+Stand: 31.12.2026. Alle Aussagen sind, soweit nicht anders vermerkt, durch eigene
+Prüfung belegt (Download, Kompilieren, Ausführen).
 
-## 1. Wie wird TLPerl bereitgestellt?
+## 1. Ausgangslage
 
-* TeX Live enthält für Windows eine eigene Perl-Distribution („TLPerl“) im Ordner
-  `tlpkg/tlperl`. Sie wird von `install-tl` und `tlmgr` unter Windows verwendet.
-* `tlpkg/tlperl/README.TEXLIVE` (TL 2026, gemeinfrei) sagt wörtlich:
-  > This directory contains Perl 5.42.0 compiled for Windows.
-  > The only purpose of this Perl is to provide support on Windows for
-  > Perl scripts shipped with TeX Live. It is not intended for general use.
-  > The sources and notes on compilation can be found in Master/source/tlperl.
-* **Konsequenz:** TLPerl ist upstream nicht als allgemeine Perl-Distribution
-  gedacht. Für Latexmk funktioniert es (siehe Tests), aber TeX Live gibt dafür
-  keine Zusage. Dieses Projekt ist deshalb klar als **inoffiziell** gekennzeichnet.
+* Latexmk ist ein Perl-Programm. MiKTeX enthält kein Perl und meldet ohne Perl:
+  `MiKTeX could not find the script engine 'perl' which is required to execute 'latexmk'.`
+* MiKTeX sucht `perl.exe` über den `PATH`. Es genügt also ein Perl im
+  Benutzer-PATH; eine Anpassung von MiKTeX ist nicht nötig.
+* Biber ist bei MiKTeX ein eigenständiges Programm und braucht kein Perl.
 
-## 2. Kann TLPerl vollständig aus dem Netzwerkinstaller extrahiert werden?
+## 2. Welches Perl?
 
-**Ja.** Der Windows-Netzwerkinstaller `install-tl.zip` enthält `tlpkg/tlperl`
-vollständig (er braucht es selbst, um `install-tl` auszuführen).
+| Möglichkeit | Bewertung |
+|---|---|
+| Strawberry Perl | vollständige Entwicklungsumgebung mit Compiler, mehrere hundert MB, für Latexmk unverhältnismäßig |
+| TLPerl aus TeX Live | klein und mit Latexmk erfolgreich getestet. Enthält aber zwei Microsoft-DLLs, deren Weitergabe durch dieses Projekt nicht sicher geklärt werden konnte (siehe [LICENSING.md](LICENSING.md)) |
+| TLPerl ohne die Microsoft-DLLs | läuft nur, wenn die DLLs zufällig schon auf dem Rechner sind; für Anfänger ungeeignet |
+| Cygwin-/MSYS-Perl | andere Pfad-Schreibweise (`/cygdrive/c/…`), braucht `cygwin1.dll`; für die Zusammenarbeit mit MiKTeX ungeeignet |
+| **Eigener Build mit GCC/MinGW-w64** | klein, keine fremden DLLs, vollständig aus festgelegten Quellen, Lizenzen klar. **Gewählt.** |
 
-| Archiv | Größe | Wurzelordner | Perl | Dateien in `tlpkg/tlperl` |
-|---|---|---|---|---|
-| `historic/systems/texlive/2026/install-tl.zip` (Release-Schnappschuss) | 25 736 787 B | `install-tl-20260301` | 5.42.0 | 2002 |
-| `systems/texlive/tlnet/install-tl.zip` (aktuell, 22.12.2026) | 25 148 569 B | `install-tl-20261222` | 5.42.0 | 2002 (bitidentisch mit Schnappschuss) |
-| `historic/systems/texlive/2025/tlnet-final/install-tl.zip` | 36 160 153 B | `install-tl-20260301` | 5.40.1 | 2045 (inkl. `.pdb`-Debugdateien) |
+## 3. Quellcode und Compiler
 
-Alternativ gäbe es `archive/tlperl.windows.tar.xz` im tlnet-Repository. Es wurde
-nicht gewählt, weil (a) die Aufgabe den Netzwerkinstaller vorsieht, (b) ZIP unter
-Windows ohne Zusatzwerkzeug entpackt werden kann (xz nicht) und (c) die
-`install-tl.zip`-Dateien eigene signierte Prüfsummen haben.
+* Perl 5.44.0, neueste stabile Version am 31.12.2026. Stabile Versionen haben eine
+  gerade zweite Zahl. Offizieller Bezug: <https://www.cpan.org/src/5.0/>.
+* Integrität: Die SHA-256 stimmt zwischen `www.cpan.org` und der metaCPAN-API
+  überein. Das ist **keine** Signaturprüfung.
+* Compiler: [WinLibs](https://winlibs.com/), eine fertige Zusammenstellung von GCC
+  und MinGW-w64 als ZIP. Sie muss nicht installiert werden. Verwendet wird die
+  Variante für 64 Bit mit UCRT, SEH und POSIX-Threads, ohne LLVM.
+* Alle Werte stehen in `config/upstream.json`.
 
-## 3. Welche Upstream-Quelle wird festgelegt (Reproduzierbarkeit)?
+## 4. Wie wird gebaut?
 
-* Die Datei im aktuellen `tlnet` wird laufend ersetzt (Datum im Wurzelordner) und
-  eignet sich daher **nicht** zum Festpinnen.
-* Bei Abruf über den Redirector `mirror.ctan.org` wurden `.sha512` und `.sha512.asc`
-  von **unterschiedlich aktuellen Mirrors** geliefert → die Signaturprüfung schlug
-  fehl („BAD signature“). Für Prüfungen muss deshalb ein **fester Mirror** genutzt werden.
-* Das TUG-„historic“-Archiv ist dauerhaft und mehrfach gespiegelt
-  (u. a. `ftp.math.utah.edu/pub/tex/historic`, `ftp.tu-chemnitz.de/pub/tug/historic`).
-  Die Datei `historic/systems/texlive/2026/install-tl.zip` war auf beiden Mirrors
-  bitidentisch (SHA-256 `16894548…64de93`).
-* **Festgelegt:** TL-2026-Release-Schnappschuss (`config/upstream.json`).
+Perls Quellcode enthält ein Makefile für Windows und GCC (`win32/GNUmakefile`).
+`scripts/build-perl.ps1` ruft es ohne Änderungen am Quellcode auf. Besonderheiten:
 
-### Authentizität
+| Einstellung | Grund |
+|---|---|
+| `LINK_DBG=-s -static` | GCC-Laufzeit und winpthreads werden eingebunden statt als DLL verlangt; `-s` entfernt Debug-Informationen |
+| UCRT statt `msvcrt` | aktuelle C-Laufzeit, Bestandteil von Windows 10 und 11 |
+| `USE_NO_REGISTRY=define` | Perl liest keine Modulpfade aus der Registry, z. B. von einem anderen Perl |
+| `mingw32-make.exe` als `gmake.exe` kopiert | Perls Makefile ruft diesen Namen auf |
+| Umgebung mit minimalem PATH | Cygwin, Git oder Strawberry Perl auf dem Build-Rechner beeinflussen das Ergebnis nicht |
+| `USERNAME`, `EMAIL` = `perl4latex` | Perl schreibt beides in seine Konfiguration; sonst stünde dort der Name des Kontos |
+| `NoDefaultCurrentDirectoryInExePath` entfernt | ist die Variable gesetzt, startet das Makefile sein frisch gebautes `perl.exe` nicht |
 
-* TeX Live signiert die Prüfsummendateien (`*.sha512.asc`) mit dem Schlüssel
-  „TeX Live Distribution <tex-live@tug.org>“, Fingerabdruck
-  `C78B 82D8 C795 12F7 9CC0 D7C8 0D5E 5D91 06BA B6BC` (Signatur-Unterschlüssel
-  `D8F2 F860 57A8 57E4 2A88 106A 4CE1 877E 1943 8C70`, gültig bis 2027-07-13,
-  wird laut TL-eigener Anleitung `tlpkg/gpg/tl-key-extension.txt` jährlich verlängert).
-  Der Fingerabdruck steht in `tl-key-extension.txt` im offiziellen Archiv; die
-  Veröffentlichung auf <https://tug.org/texlive/gpg.html> konnte wegen HTTP 403 nicht
-  automatisiert gegengeprüft werden (→ offene Frage, manuell im Browser prüfen).
-* Für den Release-Schnappschuss `historic/…/2026/install-tl.zip` gibt es **keine**
-  eigene `.sha512`/`.asc`. Die Authentizität wurde **indirekt** belegt: Alle
-  2002 Dateien in `tlpkg/tlperl` sind per SHA-256 identisch mit denen im
-  GPG-signierten aktuellen `tlnet`-Installer (Signatur gültig, SHA-512 gültig).
-  Das automatisiert `scripts/update-upstream.ps1`.
-* `tlnet-final/2025` hat eine eigene, gültige Signatur (direkt geprüft).
+Danach wird die Installation verkleinert: Dokumentation, C-Header, `.a`-Dateien und
+Hilfsprogramme entfallen, **alle Module bleiben**. Ein stärkeres Ausdünnen spart
+wenig und könnte andere von MiKTeX gestartete Perl-Skripte (z. B. `pdfcrop`)
+beschädigen.
 
-## 4. Welche Dateien braucht eine portable Laufzeit?
+**Verschiebbar:** Perl findet seine Module relativ zum Ort seiner DLL. Nur
+`Config.pm` und `Config_heavy.pl` enthalten feste Build-Ordner. Sie werden nach dem
+Vorbild von TeX Live so angepasst, dass sie den tatsächlichen Ordner nennen
+(`scripts/lib/relocate-config.pl`).
 
-* Der **komplette** Ordner `tlpkg/tlperl` (`bin`, `lib`, `site`) wird übernommen,
-  unverändert. Perl ermittelt `@INC` relativ zum Ort von `perlXYZ.dll`
-  (`..\lib`, `..\site\lib`) – getestet: Kopie in beliebigen Ordner funktioniert,
-  `@INC` enthält nur Pfade innerhalb der Kopie.
-* `bin` enthält `perl.exe`, `perl542.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
-  → **keine** separate Visual-C++-Laufzeit nötig.
-* Ein Ausdünnen (z. B. Entfernen von LWP/HTTP-Modulen) wurde bewusst **nicht** vorgenommen:
-  geringer Platzgewinn (Installer 8,9 MB), aber Risiko, dass andere von MiKTeX
-  gestartete Perl-Skripte (z. B. `pdfcrop`, `texcount`) Module vermissen.
-* Von Latexmk 4.88 benötigte Module (ermittelt aus `latexmk.pl`):
-  `Config, Cwd, Digest::MD5, Encode (+Encode::Byte für cp1252), File::Basename,
-  File::Copy, File::Find, File::Glob, File::Path ≥ 2.08, File::Spec::Functions,
-  FileHandle, List::Util, Time::HiRes, Unicode::Normalize, Win32, sigtrap`
-  → alle vorhanden (`config/required-perl-modules.txt`).
+**DLLs:** Alle Programme und Module benötigen nur DLLs, die zu Windows gehören.
+`scripts/lib/check-imports.pl` prüft das bei jedem Build.
 
-## 5. Funktioniert TLPerl mit MiKTeX und Latexmk – ohne TeX Live?
+## 5. Was fehlt gegenüber TLPerl?
 
-**Ja (getestet).** Ohne Perl meldet MiKTeX:
-`MiKTeX could not find the script engine 'perl' which is required to execute 'latexmk'.`
-MiKTeX sucht `perl.exe` über den `PATH`. Mit TLPerl im Benutzer-PATH laufen
-`latexmk -v`, LuaLaTeX, pdfLaTeX, biblatex/Biber (Biber ist bei MiKTeX ein
-eigenständiges Programm und braucht kein Perl). Es ist **keine** TeX-Live-
-Installation nötig. Details: `docs/TESTREPORT.md`.
+TLPerl enthält zusätzliche CPAN-Module (z. B. LWP, JSON::XS, Win32API::*), die
+TeX Live selbst braucht. Perl4LaTeX enthält die Module, die zu Perl gehören, und
+drei Zusatzmodule für `latexindent`. Latexmk benötigt keine weiteren. Ermittelt aus `latexmk.pl` 4.88:
+`Config, Cwd, Digest::MD5, Encode (+Encode::Byte für cp1252), File::Basename,
+File::Copy, File::Find, File::Glob, File::Path ≥ 2.08, File::Spec::Functions,
+FileHandle, List::Util, Time::HiRes, Unicode::Normalize, Win32, sigtrap`
+(`config/required-perl-modules.txt`).
+
+**latexindent** (Formatieren, in LaTeX Workshop wählbar) wird bei MiKTeX über Perl
+gestartet und braucht YAML::Tiny, File::HomeDir und dessen Abhängigkeit File::Which.
+Diese drei bestehen aus reinem Perl, sind zusammen rund 110 KB groß und werden von
+`stage-perl.ps1` nach `perl/site/lib` gelegt. Win32::Unicode und Win32::API verwendet
+latexindent nur in seiner eigenständigen `.exe`-Fassung, nicht unter MiKTeX. Mit TLPerl
+funktioniert latexindent nicht, dort fehlen die Module.
+
+Von den in MiKTeX 26.5 installierten Skripten fehlen sonst nur optionale Module
+(farbige Ausgabe von `texcount`) und die Module für `xdv2pdf_mergemarks` (PDF::Reuse).
 
 ## 6. Einschränkung: Unicode-Pfade
 
-TLPerl findet seine Module **nicht**, wenn der Installationspfad Zeichen enthält,
-die in der Windows-ANSI-Codepage (deutsches Windows: 1252) nicht darstellbar sind
-(getestet mit `Ω`, `α`, `中文`: `Can't locate Cwd.pm in @INC`). Leerzeichen,
-Umlaute und `ß` funktionieren. Der Installer prüft das und lehnt solche Ordner
-mit verständlicher Meldung ab. Betroffen wären z. B. Benutzer, deren
-Windows-Benutzername (und damit `%LOCALAPPDATA%`) solche Zeichen enthält; sie
-müssen einen anderen Ordner wählen (z. B. `C:\TLPerl`).
+Perl findet seine Module **nicht**, wenn der Installationspfad Zeichen enthält, die
+in der Windows-ANSI-Codepage (deutsches Windows: 1252) nicht darstellbar sind
+(z. B. `Ω`, `中文`). Leerzeichen, Umlaute und `ß` funktionieren. Der
+Installer lehnt ungeeignete Ordner mit verständlicher Meldung ab. Betroffen sind
+z. B. Benutzer, deren Windows-Benutzername solche Zeichen enthält; sie müssen
+einen anderen Ordner wählen (z. B. `C:\Perl4LaTeX`).
 
-## 7. Unterstützte Windows-Versionen und Architekturen
+## 7. Unterstützte Windows-Versionen
 
-Aus `install-tl-windows.bat` (TL 2026):
+Windows 10 und 11, 64 Bit (x64). Unter Windows 11 auf ARM64 sollte das Paket über die
+x64-Emulation laufen (nicht getestet). Installer: `MinVersion=10.0`,
+`ArchitecturesAllowed=x64compatible`. Was tatsächlich getestet wurde, steht im
+[Testbericht](TESTREPORT.md).
 
-* „32-bit no longer supported.“
-* „TeX Live is officially supported on Windows 10 and later.“
-  („Windows 7 and 8 should mostly work.“)
-* ARM64: „only Windows 11 and higher have x86_64 emulation.“
-
-→ Installer: `MinVersion=10.0`, `ArchitecturesAllowed=x64compatible`
-(x64 sowie ARM64 unter Windows 11). Getestet nur auf Windows 10 x64 (siehe Testbericht).
-
-## 8. Lizenzen
-
-Siehe `docs/LICENSING.md`.
-
-## 9. Werkzeugwahl: Inno Setup
+## 8. Werkzeugwahl: Inno Setup
 
 * Inno Setup erfüllt alle Anforderungen: Installation ohne Administratorrechte
-  (`PrivilegesRequired=lowest`), Benutzer-Deinstallationseintrag in den
+  (`PrivilegesRequired=lowest`), Deinstallationseintrag in den
   Windows-Einstellungen, stabile `AppId` für Upgrades, Deutsch/Englisch,
-  Pascal-Skript für PATH-Logik, keine Laufzeitabhängigkeit, kostenlos.
-* MSI/WiX wäre deutlich komplexer (Komponentenregeln, Upgrade-Codes) ohne Vorteil
-  für diesen Anwendungsfall.
-* Version: Inno Setup **7.1.1** (aktuell am 22.12.2026), offizieller Download von
-  GitHub `jrsoftware/issrc`, SHA-256 laut GitHub-Asset-Digest
-  `8a5a6711…20b3f0`, Authenticode „Pyrsys B.V.“ – beides im Build geprüft.
-* Lizenz: „Permission is granted to anyone to use this software for any purpose,
-  including commercial applications“. Kommerzielle Nutzer werden *gebeten*
-  (nicht verpflichtet), eine Lizenz zu erwerben (→ `docs/LICENSING.md`).
+  Pascal-Skript für die PATH-Logik, keine Laufzeitabhängigkeit, kostenlos.
+* MSI/WiX wäre deutlich komplexer ohne Vorteil für diesen Anwendungsfall.
+* Version 7.1.1, offizieller Download von GitHub `jrsoftware/issrc`; SHA-256 und
+  Authenticode-Signatur („Pyrsys B.V.“) werden vor der Installation geprüft.
 
 ## Quellen
 
-* TeX-Live-Archive: <https://ftp.tu-chemnitz.de/pub/tug/historic/systems/texlive/>,
-  <https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/>,
-  <https://mirror.ctan.org/systems/texlive/tlnet/>
-* Darin: `tlpkg/tlperl/README.TEXLIVE`, `LICENSE.TL`, `LICENSE.CTAN`,
-  `install-tl-windows.bat`, `tlpkg/gpg/` (Schlüsselbund, `tl-key-extension.txt`),
-  `release-texlive.txt`
-* Perl 5.42.0: <https://github.com/Perl/perl5/tree/v5.42.0> (`README`, `Artistic`, `Copying`),
-  <https://www.cpan.org/src/5.0/perl-5.42.0.tar.gz> (+ `.sha256.txt`)
-* Latexmk: `latexmk.pl` 4.88 aus MiKTeX 26.5 (`scripts/latexmk/latexmk.pl`)
-* MiKTeX: <https://mirror.ctan.org/systems/win32/miktex/setup/windows-x64/>
+* Perl: <https://www.cpan.org/src/5.0/>, im Quellarchiv `README.win32`,
+  `win32/GNUmakefile`, `Artistic`, `Copying`, `README`
+* metaCPAN-API: <https://fastapi.metacpan.org/>
+* WinLibs: <https://winlibs.com/>, <https://github.com/brechtsanders/winlibs_mingw>
+* GCC Runtime Library Exception: <https://www.gnu.org/licenses/gcc-exception-3.1.html>
+* TLPerl: `tlpkg/tlperl/README.TEXLIVE` aus dem TeX-Live-Netzwerkinstaller;
+  Auskunft der Liste `tex-live@tug.org`, Dezember 2026
+* Latexmk: `latexmk.pl` 4.88 aus MiKTeX 26.5
 * Inno Setup: <https://jrsoftware.org/isdl.php>, <https://jrsoftware.org/files/is/license.txt>,
-  <https://jrsoftware.org/files/is7-whatsnew.htm>, <https://jrsoftware.org/ishelp/>
-* Mozilla Public License 2.0: <https://www.mozilla.org/media/MPL/2.0/index.txt>
+  <https://jrsoftware.org/ishelp/>

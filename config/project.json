@@ -1,7 +1,7 @@
 {
   "_comment": "Identitaet und Version des Installer-Projekts. appId NIEMALS aendern: daran erkennt Windows/Inno Setup Upgrades. Siehe docs/MAINTENANCE.md, Abschnitt Versionen.",
-  "appName": "TLPerl",
-  "appId": "{EDBC885A-6002-4887-9C6D-3C602A18343F}",
+  "appName": "Perl4LaTeX",
+  "appId": "{9B5C1498-2815-4BCB-9B30-BD5D00CE24CD}",
   "version": "1.0.0",
   "publisher": "Thomas Erben",
   "projectUrl": "https://github.com/terben/tlperl-installer",
