@@ -4,7 +4,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/);
 Projektversionen nach [Semantic Versioning](https://semver.org/lang/de/).
 Jeder Eintrag nennt Projektversion, Perl-Version und Compiler.
 
-## [1.0.0] – noch nicht veröffentlicht
+## [1.0.0] – 2026-12-31
 
 Erste Version.
 

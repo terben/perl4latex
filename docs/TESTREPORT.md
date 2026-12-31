@@ -4,10 +4,9 @@
 (lokaler Build, SHA-256 `7fd007ace4051b685b3ce8ca77b6e2262d861021f47b6a6260fecc27a65a9def`;
 Builds sind nicht bitgenau reproduzierbar)
 
-> **Freigabestatus: NOCH NICHT produktionsreif freigegeben.** Alle automatisierten
-> Tests sind lokal bestanden, ebenso die manuellen Tests von Oberfläche und VS Code
-> (Abschnitt 4). Es fehlt vor allem ein Lauf der CI mit dem neuen Build in einer
-> *sauberen* Umgebung, siehe Abschnitt 5.
+> **Freigabestatus: freigegeben für Version 1.0.0.** Alle automatisierten Tests sind lokal und
+> in der CI auf einem frischen Windows ohne Perl im PATH bestanden, ebenso die manuellen Tests
+> von Oberfläche und VS Code (Abschnitt 4). Nicht geprüfte Punkte stehen in Abschnitt 5.
 
 Berichte über das frühere Paket mit TLPerl aus TeX Live stehen in der Git-Historie
 (`git show 1815a47:docs/TESTREPORT.md`). Sie gelten für diesen Installer nicht.
@@ -41,6 +40,11 @@ Dieser Lauf fand in einem Probebau statt. Ein zweiter Lauf am selben Tag über
 |---|---|
 | Freigabelauf (`-Release`): alle Suiten, Testordner mit Leerzeichen und Umlauten, Upgrade von 0.9.0 (Perl 5.42.3), Perl von Git für Windows als anderes Perl | **55 bestanden, 0 fehlgeschlagen, 0 übersprungen** |
 | Suite Install im Standardordner `%LOCALAPPDATA%\Perl4LaTeX` | **34 bestanden, 0 fehlgeschlagen, 1 übersprungen** (U3, kein älterer Installer angegeben) |
+| CI, [Lauf 53041034474](https://github.com/terben/perl4latex/actions/runs/53041034474), Commit `384fb42`, Freigabelauf mit echtem Strawberry Perl | **55 bestanden, 0 fehlgeschlagen, 0 übersprungen** |
+
+Umgebung der CI: Windows Server 2025 (10.0.26100), kein Perl im PATH, MiKTeX 26.5 frisch
+installiert, Latexmk 4.90, Strawberry Perl 5.42.0 als anderes Perl, Prozess **mit**
+Adminrechten. Der Nachweis ohne Adminrechte stammt aus den lokalen Läufen.
 
 | ID | Testfall | Erwartet | Ergebnis |
 |---|---|---|---|
@@ -76,7 +80,7 @@ Dieser Lauf fand in einem Probebau statt. Ein zweiter Lauf am selben Tag über
 | U1, U2 | erneute Installation mit simulierten Altdateien und fremdem Modul | keine Duplikate, Altdateien entfernt, fremde Datei genannt | bestanden |
 | U3 | Upgrade 0.9.0 (Perl 5.42.3) → 1.0.0 (Perl 5.44.0) | ein Eintrag, keine Altdateien | bestanden |
 | U4 | Setup nach abgebrochenem Upgrade | Exit 0, Dateien = Build | bestanden |
-| P1, P2 | anderes Perl (echt: Git für Windows, Perl 5.42.2; im Standardordner-Lauf simuliert) vor bzw. hinter Perl4LaTeX im PATH | erkannt, unverändert, Vorrang richtig gemeldet | bestanden |
+| P1, P2 | anderes Perl (echt: Git für Windows, Perl 5.42.2, in der CI Strawberry Perl; im Standardordner-Lauf simuliert) vor bzw. hinter Perl4LaTeX im PATH | erkannt, unverändert, Vorrang richtig gemeldet | bestanden |
 | D1–D4 | Deinstallation | nur Eigenes entfernt, PATH zeichengenau wie vorher | bestanden |
 | D5–D8 | Sonderfälle des PATH (Eintrag schon vorhanden, `;` am Ende, kein PATH, REG_SZ) | exakt erhalten bzw. wiederhergestellt | bestanden |
 | D9 | erzwungener Fehler im Selbsttest | Exitcode 10, PATH bleibt erhalten | bestanden |
@@ -122,8 +126,7 @@ VS Code 1.151.1, LaTeX Workshop 10.21.1:
 | Test | Warum offen | Wie |
 |---|---|---|
 | Hinweis auf ein anderes Perl im Fenster des Installers | Erkennung automatisch geprüft (P1, P2), Anzeige noch nicht angesehen | `MAINTENANCE.md`, Abschnitt 9.2 |
-| Saubere Umgebung ohne Perl, MiKTeX frisch installiert | kein zweiter Rechner vorhanden; die CI prüft das ohne Oberfläche und VS Code | `MAINTENANCE.md`, Abschnitt 13 |
-| CI mit dem neuen Build, darin echtes Strawberry Perl | wird erst mit dem öffentlichen Repository gestartet | `MAINTENANCE.md`, Abschnitt 13 |
+| Oberfläche und VS Code auf einem frisch installierten Windows, Standardbenutzer | kein zweiter Rechner vorhanden; die CI prüfte dort nur die stille Installation | `MAINTENANCE.md`, Abschnitt 9.2 |
 | Release-Job der CI (Tag → Release-Entwurf) | wird erst beim ersten Tag ausgeführt | beim Release prüfen |
 | Windows 11, ARM64, systemweit installiertes MiKTeX | nicht verfügbar | Sandbox/VM |
 | Signierter Installer | kein Zertifikat | `MAINTENANCE.md`, Abschnitt 14 |

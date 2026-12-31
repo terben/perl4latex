@@ -27,9 +27,6 @@ anderes Perl installiert haben, zum Beispiel [Strawberry Perl](https://strawberr
 
 ## Installation
 
-> **Hinweis:** Version 1.0.0 ist noch nicht veröffentlicht und wird gerade getestet
-> (Release-Kandidat). Bis zur Freigabe führt der Download-Link unten noch zu keiner Datei.
-
 Voraussetzung: Windows 10 oder 11 (64 Bit). MiKTeX kann vorher oder nachher
 installiert werden.
 
