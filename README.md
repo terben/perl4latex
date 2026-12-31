@@ -51,12 +51,20 @@ Beide Befehle sollten eine Versionsnummer ausgeben.
 
 Perl wird aus dem unveränderten offiziellen Quellcode mit GCC (MinGW-w64)
 gebaut und mit Inno Setup verpackt. Quellcode und Compiler sind mit Version und
-Prüfsumme festgelegt. Auf einem Windows-Rechner genügen zwei Befehle:
+Prüfsumme festgelegt. Vorher muss nichts installiert werden. Nötig sind nur Windows 10
+oder 11 (64 Bit), eine Internetverbindung und einige GB freier Platz. Das Repository muss
+in einem Ordner ohne Leerzeichen und Umlaute liegen. Dann genügen zwei Befehle:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-build-tools.ps1
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
+
+Der erste Befehl installiert Inno Setup für das eigene Benutzerkonto, ohne
+Administratorrechte. Der zweite lädt Perl-Quellcode und Compiler herunter (rund 300 MB),
+prüft sie, kompiliert Perl und legt den fertigen Installer in `dist\` ab. Der Compiler
+wird nur in den Projektordner `work\` entpackt, nicht installiert. Beim ersten Mal dauert
+das etwa 10 Minuten. MiKTeX braucht man nur für die LaTeX-Tests.
 
 * Bauen, testen, aktualisieren und veröffentlichen:
   [docs/MAINTENANCE.md](docs/MAINTENANCE.md)
