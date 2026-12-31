@@ -41,6 +41,11 @@ Dieser Lauf fand in einem Probebau statt. Ein zweiter Lauf am selben Tag über
 | Freigabelauf (`-Release`): alle Suiten, Testordner mit Leerzeichen und Umlauten, Upgrade von 0.9.0 (Perl 5.42.3), Perl von Git für Windows als anderes Perl | **55 bestanden, 0 fehlgeschlagen, 0 übersprungen** |
 | Suite Install im Standardordner `%LOCALAPPDATA%\Perl4LaTeX` | **34 bestanden, 0 fehlgeschlagen, 1 übersprungen** (U3, kein älterer Installer angegeben) |
 | CI, [Lauf 53041034474](https://github.com/terben/perl4latex/actions/runs/53041034474), Commit `384fb42`, Freigabelauf mit echtem Strawberry Perl | **55 bestanden, 0 fehlgeschlagen, 0 übersprungen** |
+| Release-Lauf für den Tag `v1.0.0`, [Lauf 53044242178](https://github.com/terben/perl4latex/actions/runs/53044242178), Commit `7de8ac7` | **55 bestanden, 0 fehlgeschlagen, 0 übersprungen** |
+
+Der Release-Lauf hat den veröffentlichten Installer gebaut und getestet (SHA-256
+`b9f79aea488a86e036e87ad11aba413fa57d481880d0968c1206e54ee32a1166`). Der öffentliche Download
+hat dieselbe Prüfsumme.
 
 Umgebung der CI: Windows Server 2025 (10.0.26100), kein Perl im PATH, MiKTeX 26.5 frisch
 installiert, Latexmk 4.90, Strawberry Perl 5.42.0 als anderes Perl, Prozess **mit**
@@ -127,7 +132,6 @@ VS Code 1.151.1, LaTeX Workshop 10.21.1:
 |---|---|---|
 | Hinweis auf ein anderes Perl im Fenster des Installers | Erkennung automatisch geprüft (P1, P2), Anzeige noch nicht angesehen | `MAINTENANCE.md`, Abschnitt 9.2 |
 | Oberfläche und VS Code auf einem frisch installierten Windows, Standardbenutzer | kein zweiter Rechner vorhanden; die CI prüfte dort nur die stille Installation | `MAINTENANCE.md`, Abschnitt 9.2 |
-| Release-Job der CI (Tag → Release-Entwurf) | wird erst beim ersten Tag ausgeführt | beim Release prüfen |
 | Windows 11, ARM64, systemweit installiertes MiKTeX | nicht verfügbar | Sandbox/VM |
 | Signierter Installer | kein Zertifikat | `MAINTENANCE.md`, Abschnitt 14 |
 

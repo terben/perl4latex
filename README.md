@@ -84,5 +84,6 @@ Perl und die übrigen weiterverteilten Komponenten**, siehe
 ## AI Assistance
 
 Dieses Projekt ist mit Unterstützung von **Claude** (Modelle Claude Opus 5.5 und
-Opus 5.6 von Anthropic, eingesetzt über Claude Code) entstanden. OpenAI Codex hat
-ein Code-Review durchgeführt und daraus entstandene Änderungen umgesetzt.
+Opus 5.6 von Anthropic, eingesetzt über Claude Code) entstanden. **ChatGPT**
+(Modell Astra 6.2 von OpenAI) hat zwei Code-Reviews durchgeführt und Änderungen aus dem
+ersten Review umgesetzt.

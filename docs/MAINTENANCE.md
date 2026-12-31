@@ -553,7 +553,7 @@ Adminrechte“ ist dort nur eingeschränkt aussagekräftig (der Installer forder
 nie Adminrechte an und schreibt nur nach HKCU – das wird geprüft). Lokal ohne
 Adminrechte testen.
 
-Die Aktionen (`actions/checkout@v4` usw.) sind per Versions-Tag eingebunden. Für
+Die Aktionen (`actions/checkout@v7` usw.) sind per Versions-Tag eingebunden. Für
 maximale Lieferkettensicherheit können sie auf Commit-SHAs festgelegt werden.
 
 ## 14. Digitale Signatur einrichten
