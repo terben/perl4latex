@@ -9,12 +9,13 @@ Perl-Version aktualisieren und wie Sie einen Release veröffentlichen.
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -CheckOnly    # neue Version?
 powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -Write        # eintragen
-# config\project.json: version erhöhen, CHANGELOG.md und THIRD-PARTY-NOTICES.md ergänzen
+# config\project.json: version erhöhen, CHANGELOG.md und die Dateien aus Abschnitt 6.3 anpassen
 powershell -ExecutionPolicy Bypass -File scripts\build-perl.ps1 -RunPerlTests      # Perls eigene Tests
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
-powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -PreviousInstaller <alter Installer>
+powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -Release -PreviousInstaller <alter Installer> -OtherPerlDir <bin-Ordner eines anderen Perl>
+# manuelle Abnahme nach Abschnitt 9.2
 git commit … ; git push ; gh workflow run build.yml --ref main   # CI manuell starten, grün abwarten
-git tag vX.Y.Z ; git push --tags   # CI baut, testet, legt Release-Entwurf an
+git tag vX.Y.Z ; git push origin vX.Y.Z   # CI baut, testet, legt Release-Entwurf an
 ```
 
 ---
@@ -171,7 +172,7 @@ powershell -ExecutionPolicy Bypass -File scripts\update-upstream.ps1 -CheckOnly
 ```
 
 Das Skript liest die Versionsliste auf `www.cpan.org` und die WinLibs-Releases auf
-GitHub und vergleicht beides mit `config\upstream.json`. Es ändert nichts.
+GitHub und vergleicht beides mit `config\upstream.json`. Die Konfiguration bleibt unverändert.
 Ausgabe: „Perl ist aktuell“ oder „NEUE PERL-VERSION VERFUEGBAR“.
 
 Stabile Perl-Versionen haben eine **gerade** zweite Zahl (5.42, 5.44). Ungerade
@@ -204,7 +205,11 @@ sondern einige Tage später erneut versuchen und die Ursache klären.
 
 * `config\project.json` → `version` erhöhen.
 * `CHANGELOG.md` → neuen Abschnitt schreiben.
-* `licenses\THIRD-PARTY-NOTICES.md` → Perl-Version, URL und SHA-256, ggf. Compiler.
+* `licenses\THIRD-PARTY-NOTICES.md` → Perl-Version, URL und SHA-256, ggf. Compiler. Der
+  Build bricht ab, wenn die Angaben nicht zu `config\upstream.json` passen.
+* `licenses\bundled\Unicode-mappings-NOTICE.txt` → mit den Kommentaren am Anfang der Dateien
+  `cpan/Encode/ucm/*.ucm` im neuen Quellarchiv vergleichen (ändern sich praktisch nie).
+* `docs\INSTALLATION.md` → Dateiname im Prüfsummen-Beispiel und erwartete Perl-Version.
 * `licenses\perl\` → `Artistic` und `Copying` mit dem neuen Quellarchiv vergleichen
   (ändern sich praktisch nie), ebenso den Lizenzabschnitt in dessen `README`.
 * Zusatzmodule für latexindent (`config\upstream.json` → `modules`): `-CheckOnly` zeigt
@@ -260,8 +265,13 @@ Nützliche Optionen:
 * `-StageDir <Ordner>` – neuer, leerer oder bereits vom Build markierter
   Arbeitsordner. Die Markierung bindet ihn an seinen absoluten Pfad.
   Beim Test eines solchen Builds denselben Ordner an `test.ps1 -StageDir` übergeben.
-* `-SignToolCommand '…'` – signieren (Abschnitt 14).
-* `build-perl.ps1 -Force` – Perl neu kompilieren, auch wenn ein Paket vorhanden ist.
+* `-SignToolCommand '…' -ExpectedSigner '…'` – signieren (Abschnitt 14).
+* `build-perl.ps1 -Force` – Perl neu kompilieren, auch wenn ein Paket vorhanden ist. Auch
+  der Compiler wird dabei aus dem geprüften Archiv frisch entpackt. Vor einem Release und
+  bei rätselhaften Compilerfehlern verwenden.
+
+Schlägt ein Build fehl, bleiben ein vorhandener Installer gleichen Namens und seine
+`.sha256`-Datei unverändert.
 
 Meldung „Belegter Ordner ohne passende Staging-Markierung“: Das Repository wurde
 verschoben, oder in `work\stage` liegt etwas Fremdes. Inhalt ansehen, dann den
@@ -270,7 +280,9 @@ Ordner löschen; er wird bei jedem Build neu erzeugt.
 Der Installer liefert Exitcode 10, wenn nach dem Kopieren der Perl-Selbsttest
 oder das Schreiben des Benutzer-PATH fehlschlägt. Die Dateien bleiben installiert
 und können regulär deinstalliert werden. Bei fehlgeschlagenem Selbsttest fügt
-das Setup keinen PATH-Eintrag hinzu.
+das Setup keinen PATH-Eintrag hinzu. Kann die Deinstallation den PATH-Eintrag nicht
+entfernen, meldet sie das und behält den Vermerk `PathEntry` in der Registry. Eine
+erneute Installation und Deinstallation räumt den Eintrag dann auf (Test `D10`).
 
 Hinweis zur Reproduzierbarkeit: Die **Eingaben** sind vollständig festgelegt
 (SHA-256 von Quellcode, Compiler und Inno Setup). Die Ergebnisse sind nicht
@@ -293,9 +305,21 @@ Installer genau das geprüfte Perl enthält, prüft Test `I5`.
 
 ## 9. Installations-, Upgrade- und Deinstallationstests
 
+### 9.1 Automatisierte Tests
+
+Vor jedem Release als **Freigabelauf**, danach ein Lauf im Standardordner:
+
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -PreviousInstaller <alter-Installer.exe>
+powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -Release -PreviousInstaller <alter-Installer.exe> -OtherPerlDir "C:\Program Files\Git\usr\bin"
+powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -Suite Install -DefaultInstallDir -RequireLatex
 ```
+
+`-Release` besteht nur, wenn vorher kein Perl im PATH steht, MiKTeX vorhanden ist und jeder
+Pflichttest gelaufen und bestanden ist (`$requiredIds` in `test.ps1`). Übersprungene Tests
+gelten als Fehler. Als anderes Perl eignet sich jedes, das **nicht** im PATH steht, zum
+Beispiel das von Git für Windows; die CI verwendet Strawberry Perl. Im zweiten Lauf ist
+`U3` (Upgrade) übersprungen, das ist in Ordnung. Während der Entwicklung genügt der
+Aufruf ohne `-Release`. Nie zwei Läufe gleichzeitig starten.
 
 * **Vorsicht:** Der Test installiert/deinstalliert wirklich (für Ihr
   Benutzerkonto) und verändert vorübergehend Ihren Benutzer-PATH. Der
@@ -315,16 +339,58 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -PreviousInstaller <al
   Installation), `-SkipLatex`.
 * Ergebnis: Konsole + `work\test-results\test-report-*.md`.
 
-**Manuelle Prüfung vor jedem Release** (nicht automatisierbar):
-1. In der Windows-Sandbox (ohne Perl) MiKTeX installieren.
-2. Installer per Doppelklick ausführen: Sprache, Texte, Erfolgsmeldung prüfen.
-3. VS Code + LaTeX Workshop installieren, ein Dokument öffnen und speichern →
-   PDF entsteht (Rezept „latexmk“).
-4. Über „Installierte Apps“ deinstallieren.
-5. Ergebnis in `docs/TESTREPORT.md` eintragen.
+### 9.2 Manuelle Abnahme vor jedem Release
 
-Windows-Sandbox: „Windows-Features aktivieren oder deaktivieren“ →
-„Windows-Sandbox“ (Windows Pro/Enterprise). Jede Sitzung startet sauber.
+Diese Punkte lassen sich nicht automatisieren. Umgebung: eine frische virtuelle Maschine
+**ohne Perl**, angemeldet als **Standardbenutzer**, mit Snapshots. Benötigt werden der
+Kandidat aus `dist\`, der ältere Installer (siehe oben) und die Dateien aus `tests\latex\`.
+
+*Die Windows-Sandbox* (Windows Pro: „Windows-Features aktivieren oder deaktivieren“ →
+„Windows-Sandbox“) startet jedes Mal sauber und ist schnell bereit. Ihr Benutzer ist aber
+Administrator, und ihr fehlen Snapshots. Sie eignet sich für die Teile A bis D; der
+Nachweis als Standardbenutzer braucht eine VM oder ein eigenes Windows-Benutzerkonto ohne
+Adminrechte.
+
+**Vorbereitung**
+1. Notieren: Windows-Version (`winver`) und SHA-256 des Kandidaten (`Get-FileHash`).
+2. In PowerShell: `Get-Command perl` findet nichts. Benutzer-PATH notieren:
+   `[Environment]::GetEnvironmentVariable('Path','User')`
+3. MiKTeX für den aktuellen Benutzer installieren, in der MiKTeX Console nach Updates
+   suchen. VS Code und die Erweiterung LaTeX Workshop installieren. Versionen notieren.
+   Snapshot anlegen.
+
+**A. Erstinstallation per Doppelklick**
+1. Kandidaten doppelt anklicken. Es erscheint keine Abfrage nach Administratorrechten.
+2. Das Setup erscheint in der Sprache von Windows (Deutsch oder Englisch), ohne danach zu
+   fragen. Alle Texte lesen, dann abbrechen. Die andere Sprache lässt sich in PowerShell mit
+   `/LANG=en` bzw. `/LANG=de` hinter dem Dateinamen des Installers ansehen. Eine Auswahl
+   erscheint nur, wenn Windows in einer dritten Sprache läuft.
+3. Ungeeigneter Ordner: `C:\Test;Ordner` eingeben → verständliche Meldung, Setup bleibt auf
+   der Seite. Ebenso ein vorhandener Ordner mit einer fremden Datei.
+4. Standardordner übernehmen, installieren → Erfolgsmeldung mit Hinweis auf VS Code.
+5. Neues PowerShell-Fenster: `perl -v` und `latexmk -v` geben Versionen aus.
+
+**B. VS Code**
+1. VS Code neu starten, Ordner mit `pdflatex-workshop.tex` öffnen, eine Zeile ändern und
+   speichern → die PDF-Datei entsteht neu (Uhrzeit prüfen) und zeigt die Änderung.
+2. Einstellung `latex-workshop.formatting.latex` auf `latexindent` stellen. In einem Dokument
+   mit Umlaut eine Zeile innerhalb einer Umgebung falsch einrücken, Umschalt+Alt+F →
+   Einrückung stimmt, Umlaute sind unverändert.
+
+**C. Deinstallation**
+1. Einstellungen → Apps → Installierte Apps → Perl4LaTeX → Deinstallieren.
+2. `%LOCALAPPDATA%\Perl4LaTeX` ist weg, der Benutzer-PATH entspricht dem notierten Wert.
+
+**D. Upgrade und anderes Perl** (Snapshot zurücksetzen oder nach C fortfahren)
+1. Älteren Installer per Doppelklick installieren, `perl -v` zeigt die alte Version.
+2. Kandidaten darüber installieren: `perl -v` zeigt die neue Version, unter „Installierte
+   Apps“ steht genau ein Eintrag. In VS Code entsteht wieder eine PDF-Datei.
+3. Deinstallieren. Ein anderes Perl (z. B. Strawberry Perl) installieren, dann den Kandidaten:
+   Hinweis auf das vorhandene Perl erscheint, dieses bleibt vorrangig
+   (`Get-Command perl -All`).
+
+**Ergebnis** mit Datum, den notierten Versionen und dem Installer-Hash in
+`docs\TESTREPORT.md` eintragen.
 
 ## 10. Release veröffentlichen
 
@@ -332,15 +398,25 @@ Windows-Sandbox: „Windows-Features aktivieren oder deaktivieren“ →
 2. Commit, dann Tag **mit exakt der Version aus `config\project.json`**:
    ```powershell
    git tag v1.1.0
-   git push origin main --tags
+   git push origin main
+   git push origin v1.1.0      # nur diesen Tag, nicht --tags
    ```
 3. GitHub Actions baut und testet. Bei Erfolg wird ein **Release-Entwurf**
    (Draft) mit Installer, `.sha256` und dem Perl-Quellarchiv `perl-….tar.gz` angelegt.
    Das Quellarchiv liegt aus Lizenzgründen bei (`LICENSING.md`); nicht entfernen.
 4. Auf GitHub → Releases → Entwurf öffnen, Text aus `CHANGELOG.md` einfügen,
-   Assets kontrollieren (Prüfsumme mit lokalem Build vergleichen ist nicht
-   möglich – siehe Reproduzierbarkeit; stattdessen den CI-Testbericht ansehen),
-   **Publish**.
+   Assets herunterladen und kontrollieren:
+   * Genau drei Dateien: Installer, `.sha256`, Perl-Quellarchiv.
+   * `Get-FileHash` des Installers = Wert in der `.sha256`-Datei.
+   * `Get-FileHash` des Quellarchivs = `perl.sha256` in `config\upstream.json`.
+   * Der Tag zeigt auf den geprüften Commit, und
+     `https://github.com/terben/perl4latex/tree/vX.Y.Z` ist ohne Anmeldung abrufbar (darauf
+     verweist die installierte `README.txt`).
+   * Im CI-Testbericht: `R2` bestanden, `L2` nennt Perl4LaTeX, `P1` nennt Strawberry Perl,
+     `U3` ist gelaufen. Ein Vergleich mit dem Hash des lokalen Builds ist nicht möglich
+     (siehe Reproduzierbarkeit).
+
+   Dann **Publish**.
 5. Prüfen, ob `…/releases/latest` auf das neue Release zeigt. README und
    `docs\INSTALLATION.md` verlinken dorthin und müssen nicht angepasst werden.
 
@@ -411,7 +487,7 @@ pushen (`git push`).
    zeigt die einzelnen Schritte. Der Lauf bricht spätestens nach 120 Minuten
    ab (`timeout-minutes` in `build.yml`).
 5. Ergebnis: grüner Haken = alles bestanden. Unten auf der Seite des Laufs
-   unter **Artifacts** liegen `perl4latex-installer` (Installer + `.sha256`) und
+   unter **Artifacts** liegen `perl4latex-installer` (Installer, `.sha256`, Perl-Quellarchiv) und
    `test-report` (Testbericht).
 
 **Auf der Kommandozeile** (GitHub CLI `gh`, im Projektordner):
@@ -456,17 +532,19 @@ Ablauf auf `windows-2025`:
 3. `install-build-tools.ps1` (Inno Setup, Hash + Signatur geprüft).
 4. `build.ps1` (kompiliert Perl, baut den Installer) und Baseline-Build mit einem
    älteren Perl für den Upgrade-Test.
-5. Entfernt alle Ordner mit `perl.exe` aus dem **System**-PATH des Runners
+5. Entfernt alle Ordner mit `perl.exe` aus dem System- und dem Benutzer-PATH des Runners
    (die Runner-Images enthalten Strawberry Perl) – nur so ist „kein Perl
    vorhanden“ prüfbar. Strawberry wird danach im Test `P1` als „anderes Perl“
-   verwendet.
+   verwendet. Fehlt es im Image, bricht der Lauf ab; dann muss dieser Schritt ein
+   Strawberry Perl bereitstellen.
 6. `tests\ci\install-miktex.ps1` – MiKTeX in der in `tests\ci\miktex.json`
    festgelegten Version, nur Testumgebung. Das MiKTeX-Setup ist **nicht**
    Authenticode-signiert; geprüft wird die auf <https://miktex.org/download>
    veröffentlichte SHA-256. Neue MiKTeX-Version testen: Dateiname, Größe und
    SHA-256 von dieser Seite in `miktex.json` übernehmen. Anschließend
    aktualisiert das Skript MiKTeX auf den aktuellen Paketstand (inkl. Latexmk).
-7. `test.ps1 -RequireLatex` mit Upgrade- und Strawberry-Test.
+7. `test.ps1 -Release` mit Upgrade- und Strawberry-Test. Jeder Pflichttest muss gelaufen
+   und bestanden sein.
 8. Artefakte: `perl4latex-installer` (exe + sha256 + Perl-Quellarchiv), `test-report`.
 9. Bei Tags: Job `release` legt einen **Entwurf** an.
 
@@ -499,13 +577,17 @@ Technische Integration (lokal, z. B. mit `signtool` aus dem Windows SDK):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 `
-  -SignToolCommand 'signtool.exe sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f'
+  -SignToolCommand 'signtool.exe sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f' `
+  -ExpectedSigner 'Thomas Erben'
 ```
+
+`-ExpectedSigner` ist der Name im Zertifikat. Ist die Signatur danach ungültig oder von
+jemand anderem, bricht der Build ab.
 
 `$f` wird von Inno Setup durch die zu signierende Datei ersetzt. Signiert werden
 Installer **und** Deinstaller (`SignedUninstaller=yes`). In CI: das
-Signaturverfahren des Anbieters als Schritt einfügen und `-SignToolCommand`
-übergeben; Zugangsdaten nur als GitHub-Secrets, **nie** im Repository
+Signaturverfahren des Anbieters als Schritt einfügen und `-SignToolCommand` samt
+`-ExpectedSigner` übergeben; Zugangsdaten nur als GitHub-Secrets, **nie** im Repository
 (`.gitignore` schließt `*.pfx`, `*.p12` aus).
 
 ## 15. Dateien im Repository
@@ -544,12 +626,15 @@ stellt das in VS Code ein; Test `S3` prüft es.
 - [ ] `config\project.json` → `version` erhöht (SemVer), `appId` **unverändert**
 - [ ] `licenses\THIRD-PARTY-NOTICES.md` an Perl- und Compiler-Version angepasst
 - [ ] `config\required-perl-modules.txt` mit aktuellem `latexmk.pl` abgeglichen
+- [ ] `docs\INSTALLATION.md`: Dateiname im Beispiel und erwartete Perl-Version stimmen
 - [ ] `CHANGELOG.md` ergänzt
-- [ ] `scripts\build.ps1` erfolgreich
-- [ ] `scripts\test.ps1 -PreviousInstaller <letztes Release>`: 0 fehlgeschlagen
-- [ ] Manuelle Prüfung in sauberer Umgebung (Abschnitt 9): Doppelklick-Installation, VS Code + LaTeX Workshop, Deinstallation
+- [ ] `scripts\build-perl.ps1 -Force`, danach `scripts\build.ps1` erfolgreich
+- [ ] Freigabelauf `scripts\test.ps1 -Release …` (Abschnitt 9.1): `R2` bestanden, 0 fehlgeschlagen, 0 übersprungen
+- [ ] Lauf im Standardordner: 0 fehlgeschlagen, nur `U3` übersprungen
+- [ ] Manuelle Abnahme in sauberer Umgebung (Abschnitt 9.2, Teile A bis D)
 - [ ] `docs\TESTREPORT.md` aktualisiert
 - [ ] Commit gepusht, CI manuell gestartet (Abschnitt 13.2) und grün
-- [ ] Tag `vX.Y.Z` gepusht, CI grün
-- [ ] Release-Entwurf geprüft (Installer, `.sha256`, Perl-Quellarchiv, Text) und veröffentlicht
+- [ ] Nur beim ersten Release: Hinweis „noch nicht veröffentlicht“ im README entfernt
+- [ ] Tag `vX.Y.Z` einzeln gepusht (nicht `--tags`), CI grün
+- [ ] Release-Entwurf geprüft (Abschnitt 10, Punkt 4: Dateien, Prüfsummen, Tag, Text) und veröffentlicht
 - [ ] `…/releases/latest` zeigt auf das neue Release

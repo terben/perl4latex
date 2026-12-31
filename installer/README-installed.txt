@@ -4,6 +4,7 @@ Perl4LaTeX – kleines Perl für Latexmk unter Windows
 Installer-Version:  @INSTALLER_VERSION@
 Perl-Version:       @PERL_VERSION@ (64 Bit)
 Projektseite:       @PROJECT_URL@
+Bauskripte dazu:    @PROJECT_URL@/tree/v@INSTALLER_VERSION@
 Perl-Quellcode:     @SOURCE_URL@
 SHA-256:            @SOURCE_SHA256@
 Kompiliert mit:     @COMPILER@

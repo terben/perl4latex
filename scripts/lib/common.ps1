@@ -51,6 +51,14 @@ function Get-TextSha256([string]$Path) {
     return Get-StringSha256 ([IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8).Replace("`r`n", "`n"))
 }
 
+# True, wenn $Path der Ordner $Root selbst ist oder darin liegt. Ein Nachbarordner mit
+# gleichem Anfang (perl-alt neben perl) zaehlt nicht dazu.
+function Test-PathInside([string]$Path, [string]$Root) {
+    $r = [IO.Path]::GetFullPath($Root.Replace('/', '\')).TrimEnd('\') + '\'
+    $p = [IO.Path]::GetFullPath($Path.Replace('/', '\')).TrimEnd('\') + '\'
+    return $p.StartsWith($r, [StringComparison]::OrdinalIgnoreCase)
+}
+
 function New-CleanDirectory([string]$Path) {
     if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Recurse -Force }
     New-Item -ItemType Directory -Path $Path -Force | Out-Null
@@ -269,7 +277,7 @@ function Get-FreshPath {
 # Lizenztexte, die jedes Paket enthalten muss (relativ zu licenses\).
 function Get-RequiredLicenseFiles {
     return @('THIRD-PARTY-NOTICES.md', 'perl\Artistic', 'perl\Copying', 'perl\README-LICENSING.txt',
-             'bundled\bzip2-LICENSE.txt', 'bundled\zlib-LICENSE.txt', 'bundled\Unicode-LICENSE.txt',
+             'bundled\bzip2-LICENSE.txt', 'bundled\zlib-LICENSE.txt', 'bundled\Unicode-LICENSE.txt', 'bundled\Unicode-mappings-NOTICE.txt',
              'modules\YAML-Tiny-LICENSE.txt', 'modules\File-HomeDir-LICENSE.txt', 'modules\File-Which-LICENSE.txt',
              'compiler\GCC-COPYING.RUNTIME.txt', 'compiler\GCC-COPYING3.txt',
              'compiler\MinGW-w64-runtime-COPYING.txt', 'compiler\winpthreads-COPYING.txt')

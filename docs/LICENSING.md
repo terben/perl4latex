@@ -14,6 +14,7 @@ offiziellen Quellcode baut, sowie eigene Begleitdateien.
 | Perl 5.44.0 (Interpreter, mitgelieferte Module) | GPL ≥ 1 **oder** Artistic License 1.0 | `Artistic`, `Copying` (GPL 1) und der Lizenzabschnitt der Perl-README werden installiert; Copyright-Hinweise in den Moduldateien bleiben erhalten |
 | YAML::Tiny, File::HomeDir, File::Which (unverändert von CPAN) | wie Perl | Lizenztexte werden installiert (`licenses/modules/`); Copyright-Hinweise bleiben in den Dateien |
 | zlib, bzip2, Unicode-Daten (Teil des Perl-Quellcodes) | zlib-, bzip2-, Unicode-Lizenz | Lizenztexte werden installiert (`licenses/bundled/`) |
+| 20 Zeichensatztabellen von Unicode, Inc. (in Encode einkompiliert) | eigene, ältere Hinweise in den Tabellendateien | Hinweise werden im Wortlaut und je Tabelle installiert (`licenses/bundled/Unicode-mappings-NOTICE.txt`) |
 | GCC-Laufzeit (libgcc, libstdc++), statisch eingebunden | GPL 3 mit GCC Runtime Library Exception 3.1 | Die Ausnahme erlaubt die Weitergabe von Programmen, die mit GCC regulär kompiliert wurden, unter beliebigen Bedingungen. Texte werden installiert (`licenses/compiler/`) |
 | MinGW-w64-Laufzeit und winpthreads, statisch eingebunden | mehrere freizügige Lizenzen (BSD-/MIT-artig, siehe Texte) | Copyright-Hinweise werden installiert (`licenses/compiler/`) |
 
@@ -26,8 +27,11 @@ zu Windows 10/11 gehören. Jeder Build prüft das (`scripts/lib/check-imports.pl
 ## Perl unter der Artistic License
 
 Entscheidung (30.12.2026): Dieses Projekt gibt Perl unter der **Artistic
-License 1.0** weiter. Seit dem 31.12.2026 liegt jedem GitHub-Release zusätzlich das
-unveränderte Quellarchiv als eigene Datei bei; der Installer enthält es nicht.
+License 1.0** weiter. Zusätzlich soll jedem GitHub-Release das unveränderte Quellarchiv
+als eigene Datei beiliegen (Entscheidung vom 31.12.2026); der Installer enthält es nicht.
+Die CI ist dafür eingerichtet. **Noch zu prüfen:** ob der erste tatsächliche
+Release-Entwurf das Archiv enthält und der Tag öffentlich abrufbar ist
+(`MAINTENANCE.md`, Abschnitt 10).
 
 * § 4a erlaubt die Weitergabe als Programmdatei, wenn die Standardversion
   verteilt und angegeben wird, wo sie erhältlich ist. Der C- und Perl-Quellcode
@@ -44,6 +48,15 @@ unveränderte Quellarchiv als eigene Datei bei; der Installer enthält es nicht.
   zwei Dateien an. Um den Zweifel auszuräumen, hängt die CI das
   unveränderte Quellarchiv (`perl-….tar.gz`, 21 MB) an das Release an; zusammen mit den
   öffentlichen Skripten ist damit auch § 4b abgedeckt.
+
+## Zeichensatztabellen in Encode
+
+Das Modul Encode enthält Zeichensatztabellen aus `cpan/Encode/ucm` in kompilierter Form.
+20 dieser Dateien tragen eigene Copyright-Hinweise von Unicode, Inc. (1991 bis 2011),
+deren Wortlaut vom allgemeinen Unicode-Lizenztext abweicht. Sie erlauben die Nutzung und
+Kopien, solange der Hinweis dabeibleibt. Ob diese Bedingung auch für die kompilierte Form
+gilt, ist eine Auslegungsfrage; die Hinweise liegen deshalb vorsorglich bei. Die übrigen
+Tabellen haben im Dateikopf keinen Copyright-Hinweis (geprüft an Perl 5.44.0).
 
 ## Inno Setup
 

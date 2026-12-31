@@ -38,6 +38,12 @@
     Fehlt MiKTeX/Latexmk, gelten die LaTeX-Tests als FEHLGESCHLAGEN statt
     uebersprungen (fuer CI).
 
+.PARAMETER Release
+    Freigabelauf (CI und vor jedem Release). Verlangt -PreviousInstaller und
+    -OtherPerlDir, schliesst -RequireLatex ein und besteht nur, wenn vor der
+    Installation kein Perl im PATH steht und JEDER Pflichttest gelaufen und bestanden
+    ist. Uebersprungene oder fehlende Tests gelten als Fehler.
+
 .PARAMETER Suite
     Teilmenge: Static, Stage, Install (Installations-, LaTeX-, Upgrade-,
     Deinstallationstests). Standard: alle.
@@ -63,6 +69,7 @@ param(
     [switch]$DefaultInstallDir,
     [switch]$SkipLatex,
     [switch]$RequireLatex,
+    [switch]$Release,
     [string[]]$Suite = @('Static', 'Stage', 'Install'),
     [int]$LatexTimeoutSec = 1200,
     [int]$SetupTimeoutSec = 600
@@ -73,6 +80,25 @@ param(
 # "-Suite Static,Stage" kommt bei "powershell -File" als EIN String an.
 $Suite = @($Suite | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 foreach ($s in $Suite) { if ($s -notin @('Static', 'Stage', 'Install')) { throw "Unbekannte Suite '$s' (erlaubt: Static, Stage, Install)" } }
+
+# Pflichttests eines Freigabelaufs (-Release). Neue Tests hier ergaenzen.
+$requiredIds = @(
+    1..5 | ForEach-Object { "S$_" }
+    0..12 | ForEach-Object { "F$_" }
+    'R1'
+    1..10 | ForEach-Object { "I$_" }
+    1..8 | ForEach-Object { "L$_" }
+    1..4 | ForEach-Object { "U$_" }
+    'P1', 'P2'
+    1..10 | ForEach-Object { "D$_" }
+    'Z1'
+)
+if ($Release) {
+    if (-not $PreviousInstaller -or -not $OtherPerlDir) { throw '-Release braucht -PreviousInstaller und -OtherPerlDir.' }
+    if ($SkipLatex -or $DefaultInstallDir -or $Suite.Count -ne 3) { throw '-Release laesst sich nicht mit -SkipLatex, -DefaultInstallDir oder -Suite kombinieren.' }
+    if (-not (Test-Path -LiteralPath (Join-Path $OtherPerlDir 'perl.exe'))) { throw "Kein perl.exe in -OtherPerlDir: $OtherPerlDir" }
+    $RequireLatex = $true
+}
 
 $root = Get-RepoRoot
 $project = Get-ProjectConfig
@@ -271,6 +297,19 @@ function Compare-InstalledTree([string]$AppDir) {
         }
         foreach ($k in $listB.Keys) { if (-not $listA.ContainsKey($k)) { $diffs += "ueberzaehlig: $sub$k" } }
     }
+    foreach ($f in 'README.txt', 'Perl4LaTeX-Installer.json', 'installed-files.txt') {
+        $b = Join-Path $AppDir $f
+        if (-not (Test-Path -LiteralPath $b)) { $diffs += "fehlt: $f" }
+        elseif ((Get-Sha256 (Join-Path $stageDir $f)) -ne (Get-Sha256 $b)) { $diffs += "abweichend: $f" }
+    }
+    # Das Upgrade loescht nur, was in installed-files.txt steht. Die Liste muss daher
+    # genau die installierten Dateien UND Ordner nennen.
+    $listed = @([IO.File]::ReadAllLines((Join-Path $AppDir 'installed-files.txt'), [Text.Encoding]::UTF8))
+    $present = @(foreach ($sub in 'licenses', 'perl') {
+        $sub
+        Get-ChildItem -LiteralPath (Join-Path $AppDir $sub) -Recurse -Force | ForEach-Object { $_.FullName.Substring($AppDir.TrimEnd('\').Length + 1) }
+    })
+    $diffs += @(Compare-Object $listed $present | ForEach-Object { "Dateiliste $($_.SideIndicator) $($_.InputObject)" })
     if ($diffs.Count) { throw ("Installierter Ordner weicht vom Build ab ($($diffs.Count)): " + (($diffs | Select-Object -First 5) -join '; ')) }
     return "identisch mit Build ($((Get-ChildItem -LiteralPath (Join-Path $AppDir 'perl') -Recurse -File).Count) Perl-Dateien)"
 }
@@ -345,6 +384,14 @@ if ($Suite -contains 'Static') {
         }
         $gi = Get-Content -LiteralPath (Join-Path $root '.gitignore') -Raw
         Assert-True ($gi -match '(?m)^/work/' -and $gi -match '(?m)^/dist/') '.gitignore unvollstaendig'
+        'ok'
+    } | Out-Null
+
+    Test-Case 'S5' 'Pfadvergleich achtet auf Ordnergrenzen' 'perl-alt liegt nicht in perl' {
+        Assert-True (Test-PathInside 'C:/x/perl/lib' 'C:\x\perl') 'Unterordner nicht erkannt'
+        Assert-True (Test-PathInside 'C:\X\Perl\' 'c:\x\perl') 'gleicher Ordner nicht erkannt'
+        Assert-True (-not (Test-PathInside 'C:\x\perl-alt\lib' 'C:\x\perl')) 'Nachbarordner akzeptiert'
+        Assert-True (-not (Test-PathInside 'C:\x\perl\..\perl-alt' 'C:\x\perl')) 'Pfad mit .. akzeptiert'
         'ok'
     } | Out-Null
 }
@@ -478,6 +525,20 @@ if ($Suite -contains 'Stage') {
             "Exit-Code $($r.ExitCode), fremde99.dll gemeldet"
         } | Out-Null
 
+        Test-Case 'F10' 'Modul benoetigt die DLL einer anderen Perl-Version' 'Abbruch, DLL wird genannt' {
+            $own = (Get-ChildItem -LiteralPath (Join-Path $goodPackage 'bin') -Filter 'perl5*.dll').Name
+            $pkg = New-EditedPackage 'andere-perl-dll' { param($p)
+                $latin1 = [Text.Encoding]::GetEncoding(28591)
+                $dll = Join-Path $p 'lib\auto\Digest\MD5\MD5.dll'
+                $text = $latin1.GetString([IO.File]::ReadAllBytes($dll))
+                if (-not $text.Contains($own)) { throw 'Importname nicht gefunden' }
+                [IO.File]::WriteAllBytes($dll, $latin1.GetBytes($text.Replace($own, 'perl510.dll'))) } -Relist
+            $r = Invoke-Stage $pkg
+            Assert-True ($r.ExitCode -ne 0) 'andere Perl-DLL akzeptiert!'
+            Assert-True ($r.Flat -match 'nicht zu Windows gehoeren' -and $r.Flat -match 'perl510\.dll') "Unerwartete Fehlermeldung: $($r.Output)"
+            "Exit-Code $($r.ExitCode), perl510.dll gemeldet"
+        } | Out-Null
+
         $good = New-EditedPackage 'gut' { }
         Test-Case 'F0' 'Belegtes Staging-Ziel' 'fremde Datei bleibt erhalten' {
             $dir = New-Item -ItemType Directory -Path (Join-Path $fdir 'belegt')
@@ -498,6 +559,44 @@ if ($Suite -contains 'Stage') {
             $r = Invoke-Stage $good @() 'EIGENER'
             Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode): $($r.Output)"
             'wiederverwendet'
+        } | Out-Null
+
+        # build.ps1 mit einem Signierbefehl, der scheitert bzw. nichts signiert. Ein
+        # vorhandener Installer gleichen Namens muss dabei erhalten bleiben.
+        function Test-FailedBuild([string]$SignCommand, [string]$Message) {
+            $out = New-CleanDirectory (Join-Path $fdir 'ausgabe')
+            $old = Join-Path $out "$($project.appName)-Setup-$($project.version)-perl$($upstream.perl.version)-$($project.architecture).exe"
+            Set-Content -LiteralPath $old -Value 'alt'
+            Set-Content -LiteralPath "$old.sha256" -Value 'alt-hash'
+            $r = Invoke-Script 'build.ps1' @('-SkipStage', '-StageDir', (Join-Path $fdir 'eigener'), '-OutputDir', $out, '-SignToolCommand', $SignCommand, '-ExpectedSigner', 'Testfirma')
+            Assert-True ($r.ExitCode -ne 0) 'Build meldet Erfolg!'
+            Assert-True ($r.Flat -match $Message) "Unerwartete Fehlermeldung: $($r.Output)"
+            Assert-True ((Get-Content -LiteralPath $old) -eq 'alt' -and (Get-Content -LiteralPath "$old.sha256") -eq 'alt-hash') 'vorhandener Installer oder Pruefsumme veraendert'
+            Assert-True (@(Get-ChildItem -LiteralPath $out -Force).Count -eq 2) 'Reste des fehlgeschlagenen Builds uebrig'
+            'Abbruch, vorhandener Installer und Pruefsumme erhalten'
+        }
+        Test-Case 'F11' 'Inno Setup scheitert beim erneuten Build' 'Abbruch, vorhandener Installer bleibt' {
+            Test-FailedBuild 'cmd.exe /c exit 1 $f' 'Inno Setup meldet einen Fehler'
+        } | Out-Null
+        Test-Case 'F12' 'Signatur mit nicht vertrauenswuerdigem Zertifikat' 'Abbruch, vorhandener Installer bleibt' {
+            # Eine ganz fehlende Signatur lehnt schon Inno Setup ab. Hier wird wirklich
+            # signiert, aber mit einem selbst ausgestellten Zertifikat. Es liegt nur als
+            # Datei im Testordner, nicht im Zertifikatspeicher von Windows.
+            $rsa = [Security.Cryptography.RSA]::Create(2048)
+            $req = New-Object Security.Cryptography.X509Certificates.CertificateRequest('CN=Testfirma', $rsa, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $usage = New-Object Security.Cryptography.OidCollection
+            [void]$usage.Add((New-Object Security.Cryptography.Oid '1.3.6.1.5.5.7.3.3'))   # Codesignatur
+            $req.CertificateExtensions.Add((New-Object Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension($usage, $false)))
+            $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(1))
+            $pfx = Join-Path $fdir 'test.pfx'
+            [IO.File]::WriteAllBytes($pfx, $cert.Export('Pfx', 'test'))
+            $sign = Join-Path $fdir 'signieren.ps1'
+            Set-Content -LiteralPath $sign -Encoding UTF8 -Value @(
+                'param([string]$File)'
+                "`$c = New-Object Security.Cryptography.X509Certificates.X509Certificate2('$pfx', 'test')"
+                '$s = Set-AuthenticodeSignature -LiteralPath $File -Certificate $c -HashAlgorithm SHA256'
+                'if (-not $s.SignerCertificate) { exit 1 }')
+            Test-FailedBuild "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $sign `$f" 'Signatur des Installers ist nicht gueltig'
         } | Out-Null
 
         Remove-Item -LiteralPath $fdir -Recurse -Force -ErrorAction SilentlyContinue
@@ -547,6 +646,14 @@ if ($Suite -contains 'Install') {
         Set-UserPathRaw $baseline
         $perlBefore = Resolve-InPath 'perl.exe' (Get-FreshPath)
         $envInfo['Perl vor der Installation im PATH'] = $(if ($perlBefore) { $perlBefore } else { 'keins' })
+
+        if ($Release) {
+            $clean = Test-Case 'R1' 'Kein Perl im PATH vor der Installation (System und Benutzer)' 'keins' {
+                Assert-True (-not $perlBefore) "Vor der Installation steht bereits ein Perl im PATH: $perlBefore"
+                'keins gefunden'
+            }
+            if (-not $clean) { throw 'Freigabelauf ohne Aussagekraft: Es ist bereits ein anderes Perl im PATH.' }
+        }
 
         # ------------------------------------------------------------------
         Write-Step 'Ungeeignete Zielordner werden abgelehnt'
@@ -672,17 +779,17 @@ if ($Suite -contains 'Install') {
                 "Latexmk $($script:LatexmkVersion)"
             } | Out-Null
 
-            Test-Case 'L2' 'Latexmk verwendet tatsaechlich Perl4LaTeX' "Perl-Interpreter = $binDir\perl.exe" {
+            if ($perlBefore) { Skip-Case 'L2' 'Latexmk verwendet tatsaechlich Perl4LaTeX' "nicht pruefbar, anderes Perl hat Vorrang: $perlBefore" }
+            else { Test-Case 'L2' 'Latexmk verwendet tatsaechlich Perl4LaTeX' "Perl-Interpreter = $binDir\perl.exe" {
                 # Latexmk stellt die Konsole auf die ANSI-Codepage um; daher vergleicht
                 # Perl selbst $^X mit dem erwarteten Pfad (beide in derselben Kodierung).
                 $expectedExe = Join-Path $binDir 'perl.exe'
                 $code = 'print STDOUT q{P4L-SAME=}, (lc($^X) eq lc($ENV{P4L_EXPECTED}) ? 1 : 0), qq{\n}'
                 $r = Invoke-WithFreshPath 'latexmk.exe' @('-e', $code, '-v') $docDir 300 @{ P4L_EXPECTED = $expectedExe }
                 Assert-True ($r.Output -match 'P4L-SAME=([01])') "keine Ausgabe des Interpreters: $($r.Output)"
-                $same = $Matches[1] -eq '1'
-                if (-not $perlBefore) { Assert-True $same "Latexmk verwendet NICHT $expectedExe" }
-                "verwendet Perl4LaTeX ($expectedExe): $same"
-            } | Out-Null
+                Assert-True ($Matches[1] -eq '1') "Latexmk verwendet NICHT $expectedExe"
+                "Latexmk laeuft mit $expectedExe"
+            } | Out-Null }
 
             function Invoke-Latexmk([string[]]$Arguments) {
                 return Invoke-WithFreshPath 'latexmk.exe' $Arguments $docDir $LatexTimeoutSec
@@ -761,6 +868,9 @@ if ($Suite -contains 'Install') {
             $staleFiles = @('perl\lib\Perl4LaTeXVeraltetesModul.pm', 'perl\bin\perl540.dll')
             foreach ($s in $staleFiles) { Set-Content -LiteralPath (Join-Path $appDir $s) -Value 'alt' }
             [IO.File]::AppendAllText((Join-Path $appDir 'installed-files.txt'), ($staleFiles -join "`r`n") + "`r`n")
+            $noticed = $false
+            try { Compare-InstalledTree $appDir | Out-Null } catch { $noticed = $_.Exception.Message -match 'abweichend: installed-files\.txt' }
+            Assert-True $noticed 'Vergleich mit dem Build bemerkt eine abweichende Dateiliste nicht'
             $r = Invoke-Installer $Installer $installDirArg 'reinstall'
             Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
             Assert-True ((Get-PathEntryCount (Get-UserPathRaw).Value $binDir) -eq 1) 'PATH-Eintrag doppelt oder fehlend'
@@ -788,6 +898,10 @@ if ($Suite -contains 'Install') {
                 Assert-True ($r.ExitCode -eq 0) "alte Version: Exit-Code $($r.ExitCode)"
                 $v = Invoke-Native -FilePath (Join-Path $binDir 'perl.exe') -Arguments @('-e', 'printf q{%vd}, $^V')
                 Assert-True ($v.StdOut.Trim() -eq $prevPerl) "alte Version meldet $($v.StdOut)"
+                foreach ($f in 'README.txt', 'Perl4LaTeX-Installer.json', 'licenses\THIRD-PARTY-NOTICES.md') {
+                    $text = [IO.File]::ReadAllText((Join-Path $appDir $f), [Text.Encoding]::UTF8)
+                    Assert-True ($text.Contains($prevPerl) -and -not $text.Contains($expectedPerl)) "alte Version: $f nennt nicht (nur) Perl $prevPerl"
+                }
                 $oldEntry = Get-UninstallEntry
                 $r = Invoke-Installer $Installer $installDirArg 'upgrade'
                 Assert-True ($r.ExitCode -eq 0) "Upgrade: Exit-Code $($r.ExitCode)"
@@ -808,7 +922,9 @@ if ($Suite -contains 'Install') {
         Write-Step 'Andere Perl-Installation vorhanden (z. B. Strawberry Perl)'
         if ($OtherPerlDir) {
             $otherBin = (Resolve-Path -LiteralPath $OtherPerlDir).Path
-            $otherKind = "echte Installation $otherBin"
+            $v = Invoke-Native -FilePath (Join-Path $otherBin 'perl.exe') -Arguments @('-e', 'printf q{%vd %s}, $^V, $^O')
+            if ($v.ExitCode -ne 0 -or $v.StdOut -notmatch '^5\.') { throw "Kein lauffaehiges Perl in -OtherPerlDir: $($v.Output)" }
+            $otherKind = "echte Installation $otherBin, Perl $($v.StdOut.Trim())"
         } else {
             $otherRoot = Join-Path $testRoot 'Anderes Perl (Strawberry-Simulation)'
             robocopy (Join-Path $stageDir 'perl') (Join-Path $otherRoot 'perl') /E /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -930,6 +1046,29 @@ if ($Suite -contains 'Install') {
             $u = Invoke-Uninstaller 'failed-self-test'
             Assert-True $u.Finished 'Deinstallation nicht abgeschlossen'
         } | Out-Null
+        Test-Case 'D10' 'PATH laesst sich bei der Deinstallation nicht aendern' 'Fehler im Log, Vermerk bleibt, spaetere Bereinigung gelingt' {
+            Set-UserPathRaw $baseline
+            $r = Invoke-Installer $Installer $installDirArg 'path-locked'
+            Assert-True ($r.ExitCode -eq 0) "Exit-Code $($r.ExitCode)"
+            $withEntry = Get-UserPathRaw
+            # Unerwarteter Registry-Typ: Der Installer darf den Wert nicht anfassen.
+            $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+            try {
+                $key.SetValue('Path', [string[]]@($withEntry.Value), 'MultiString')
+                $u = Invoke-Uninstaller 'path-locked'
+                Assert-True ($key.GetValueKind('Path') -eq 'MultiString') 'PATH wurde veraendert'
+            } finally { $key.Close(); Set-UserPathRaw $withEntry }
+            Assert-True $u.Finished 'Deinstallation nicht abgeschlossen'
+            Assert-True ($u.LogText -match 'FEHLER: Benutzer-PATH ist nicht lesbar') 'Fehler nicht protokolliert'
+            Assert-True ((Get-StateValue 'PathEntry') -eq $binDir) 'Vermerk ueber den eigenen PATH-Eintrag verloren'
+            $r = Invoke-Installer $Installer $installDirArg 'path-unlocked'
+            Assert-True ($r.ExitCode -eq 0) "erneute Installation: Exit-Code $($r.ExitCode)"
+            $u = Invoke-Uninstaller 'path-unlocked'
+            Assert-True $u.Finished 'zweite Deinstallation nicht abgeschlossen'
+            Assert-True (Test-PathRawEqual (Get-UserPathRaw) $baseline) "PATH ist $(Format-PathRaw (Get-UserPathRaw))"
+            Assert-True (-not (Test-Path -LiteralPath 'HKCU:\Software\Perl4LaTeX')) 'Vermerk nach Bereinigung noch vorhanden'
+            'Fehler gemeldet, Vermerk erhalten, Eintrag danach entfernt'
+        } | Out-Null
         Test-Case 'D7' 'Benutzer hat (noch) keinen PATH-Wert' 'Wert wird angelegt und bei Deinstallation wieder entfernt' {
             Set-UserPathRaw $null
             $r = Invoke-Installer $Installer $installDirArg 'no-path'
@@ -961,6 +1100,11 @@ if ($Suite -contains 'Install') {
 # ===========================================================================
 #  Bericht
 # ===========================================================================
+if ($Release) {
+    $missing = @($requiredIds | Where-Object { $id = $_; -not @($script:Results | Where-Object { $_.Id -eq $id -and $_.Status -eq 'PASS' }).Count })
+    if ($missing.Count) { Add-Result 'R2' 'Freigabelauf vollstaendig' 'FAIL' 'alle Pflichttests bestanden' "nicht nachgewiesen: $($missing -join ', ')" }
+    else { Add-Result 'R2' 'Freigabelauf vollstaendig' 'PASS' 'alle Pflichttests bestanden' "$($requiredIds.Count) Pflichttests bestanden" }
+}
 $pass = @($script:Results | Where-Object Status -eq 'PASS').Count
 $fail = @($script:Results | Where-Object Status -eq 'FAIL').Count
 $skip = @($script:Results | Where-Object Status -eq 'SKIP').Count

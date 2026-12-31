@@ -17,51 +17,36 @@ Der gesamte Umbau liegt fertig und lokal getestet auf dem Branch `perl4latex`
 (auch auf GitHub, privat). `main` enthält noch den alten TLPerl-Stand (`1815a47`).
 Reihenfolge, jeder Schritt erst nach dem vorigen:
 
-1. **Review** des Branches (Wunsch des Projektbetreibers, vor dem Release). Umfang:
-   `git diff main...perl4latex`. Prüfpunkte stehen unten. Befunde vor der Übernahme
-   prüfen, dann beheben; Tests nicht abschwächen.
-2. **Nach Änderungen** Installer und Vergleichsversion neu bauen und alle Tests
-   ausführen (Befehle unten). SHA-256 und Ergebnisse in `docs/TESTREPORT.md` eintragen.
-   Auch geänderte Lizenztexte stecken im Installer und erfordern einen neuen Build.
-   Hat ein Review-Werkzeug mitgewirkt, „AI Assistance“ im README ergänzen.
-3. **Manuelle Tests** durch den Projektbetreiber, siehe „Noch offen“, 1–4. Erst nach
-   dem Review, damit die Oberfläche nur einmal geprüft werden muss.
-4. **Branch in `main` übernehmen** (vom Projektbetreiber so gewünscht, wenn alles
+1. **Review: erledigt** (31.12.2026, `review.md`, lokal, nicht committen). Alle Befunde sind
+   behoben, Kandidat und Vergleichsversion neu gebaut, alle Tests bestanden.
+2. **Nach jeder weiteren Änderung** an Skripten, Installer oder Lizenztexten Installer und
+   Vergleichsversion neu bauen und alle Tests ausführen (Befehle unten). SHA-256 und Ergebnisse
+   in `docs/TESTREPORT.md` eintragen.
+3. **Manuelle Tests: erledigt** (31.12.2026, Entwicklungsrechner), siehe `docs/TESTREPORT.md`,
+   Abschnitt 4. Die saubere Umgebung prüft die CI; ein zweiter Rechner ist nicht vorhanden.
+4. **Als Nächstes: Branch in `main` übernehmen** (vom Projektbetreiber so gewünscht, wenn alles
    passt) und pushen.
 5. **Veröffentlichung** nach dem gleichnamigen Abschnitt.
 6. **Antwort an `tex-live@tug.org`** entwerfen, Stichpunkte unten. Der
    Projektbetreiber sendet sie selbst.
 
 Pushen, Übernahme in `main`, Öffentlichstellen, Tag und Veröffentlichen jeweils nur nach
-Zustimmung des Projektbetreibers. `antwort.md` im Hauptordner enthält E-Mails:
-**nicht committen** (nur lokal über `.git/info/exclude` ausgeblendet).
+Zustimmung des Projektbetreibers. `antwort.md` (E-Mails) und `review.md` im
+Hauptordner **nicht committen** (nur lokal über `.git/info/exclude` ausgeblendet).
 
 **Bauen und testen:**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -UpstreamConfig tests\upgrade-baseline\upstream-perl5.42.json -VersionOverride 0.9.0 -StageDir work\stage-baseline -OutputDir work\baseline-dist
-powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -PreviousInstaller work\baseline-dist\Perl4LaTeX-Setup-0.9.0-perl5.42.3-x64.exe
-powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -Suite Install -DefaultInstallDir
+powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -Release -PreviousInstaller work\baseline-dist\Perl4LaTeX-Setup-0.9.0-perl5.42.3-x64.exe -OtherPerlDir "C:\Program Files\Git\usr\bin"
+powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -Suite Install -DefaultInstallDir -RequireLatex
 ```
 
-Erwartet: 48 bestanden bzw. 33 bestanden und 1 übersprungen (U3). Die beiden
+Erwartet: 55 bestanden bzw. 34 bestanden und 1 übersprungen (U3). Die beiden
 Installationsläufe nie gleichzeitig starten, sie ändern denselben Benutzer-PATH. Vorher
 prüfen, ob der Projektbetreiber Perl4LaTeX für seinen GUI-Test installiert hat.
 Bei Änderungen am Perl-Build zusätzlich `build-perl.ps1 -RunPerlTests` (etwa 35 Minuten).
-
-**Prüfpunkte für das Review:**
-
-- Neu und noch nie von anderer Seite geprüft: `scripts/build-perl.ps1`,
-  `scripts/stage-perl.ps1`, `scripts/lib/relocate-config.pl`,
-  `scripts/lib/check-imports.pl`, der neue Teil von `scripts/update-upstream.ps1` und
-  die Suite `Stage` in `scripts/test.ps1`.
-- `installer/perl4latex.iss` wurde fast nur umbenannt; die Logik hat das Review vom
-  23.12.2026 (OpenAI Codex) schon geprüft.
-- `.github/workflows/build.yml`: neue Caches und das Beilegen des Perl-Quellarchivs
-  sind noch nie gelaufen.
-- Lizenzen: Vollständigkeit von `licenses/` und Aussagen in `docs/LICENSING.md`.
-- Doku: Stimmen Befehle, Dateinamen und Aussagen mit den Skripten überein?
 
 **Stichpunkte für die Antwort an die TeX-Live-Liste** (englisch, an Karl Berry und
 Yukimasa Morimi, mit Dank): Perl 5.44.0 lässt sich ohne Quellcodeänderung mit WinLibs
@@ -83,11 +68,11 @@ Hinweis auf dieses Repository, sobald es öffentlich ist.
   `{9B5C1498-2815-4BCB-9B30-BD5D00CE24CD}` (**niemals ändern**; am 31.12.2026 mit dem
   neuen Namen einmalig neu vergeben, weil noch nichts veröffentlicht war).
   Ergebnis: `dist/Perl4LaTeX-Setup-1.0.0-perl5.44.0-x64.exe` (7,4 MB, SHA-256
-  `4fd55cd6…352cda`, vollständiger Wert in `docs/TESTREPORT.md`).
+  `7fd007ac…5a9def`, vollständiger Wert in `docs/TESTREPORT.md`).
 - Perls eigene Testsuite: bestanden (2945 Dateien, rund 1,39 Millionen Tests), auch über
   `build-perl.ps1 -RunPerlTests`.
 - Automatisierte Tests lokal (31.12.2026, Windows 10, ohne Adminrechte, MiKTeX 26.5):
-  48/48 bestanden, dazu Standardordner 33/33. Details: `docs/TESTREPORT.md`.
+  Freigabelauf 55/55 bestanden, dazu Standardordner 34/34. Details: `docs/TESTREPORT.md`.
 - Drei Zusatzmodule von CPAN (YAML::Tiny, File::HomeDir, File::Which), damit auch
   `latexindent` funktioniert (Wunsch des Projektbetreibers); `stage-perl.ps1` ergänzt sie.
 - CI (`.github/workflows/build.yml`) ist angepasst, aber mit dem neuen Build **noch
@@ -110,7 +95,8 @@ Hinweis auf dieses Repository, sobald es öffentlich ist.
 - Perl schreibt Benutzernamen und Build-Ordner in seine Konfiguration. `build-perl.ps1`
   setzt neutrale Werte, `stage-perl.ps1` prüft auf Spuren.
 - Perl installiert seine Dateien schreibgeschützt; `stage-perl.ps1` hebt das auf.
-- Jede Änderung an `build-perl.ps1` oder `relocate-config.pl` (auch an Kommentaren)
+- Jede Änderung an `build-perl.ps1` oder `relocate-config.pl` (auch an Kommentaren) sowie an
+  vier Hilfsfunktionen in `common.ps1`
   führt zu einem neuen Perl-Build (etwa 6 Minuten), weil die Kennung davon abhängt.
 - `.ps1`- und `.iss`-Dateien müssen UTF-8 mit BOM und CRLF sein, sonst
   verstümmeln PowerShell 5.1 bzw. Inno Setup die Umlaute. Test `S3` prüft das.
@@ -135,19 +121,12 @@ Hinweis auf dieses Repository, sobald es öffentlich ist.
 
 Freigabekriterien aus Abschnitt 13, die noch nicht erfüllt sind:
 
-1. Manueller GUI-Test: Doppelklick-Installation, Sprachwahl DE/EN, Ordnerseite,
-   Hinweis auf ein anderes Perl, Fehlermeldung bei ungeeignetem Ordner,
-   Erfolgsmeldung, Deinstallation über „Einstellungen → Apps“. Bisher lief
-   alles nur still (`/VERYSILENT`).
-2. VS Code + LaTeX Workshop: Dokument speichern, und das PDF entsteht. Bisher ist
-   nur das Latexmk-Kommando von LaTeX Workshop nachgestellt (Test L6). Dazu
-   Formatieren mit `latexindent` (Einstellung `latex-workshop.formatting.latex`,
-   Umschalt+Alt+F); bisher nur auf der Kommandozeile getestet (L8).
-3. Ende-zu-Ende-Test in sauberer Umgebung (Windows-Sandbox/VM ohne Perl):
-   MiKTeX frisch installieren, dann Perl4LaTeX, Prüfung, VS Code, Upgrade,
-   Deinstallation.
-4. Ergebnisse von 1–3 in `docs/TESTREPORT.md` eintragen und Freigabestatus anpassen.
-5. Vor dem Release-Tag die CI manuell starten. Der Release-Job (Tag → Entwurf)
+1. Sauberer Rechner ohne Perl mit frisch installiertem MiKTeX: übernimmt der CI-Lauf
+   (ohne Oberfläche und VS Code, mit Adminrechten).
+2. Optional: Hinweis auf ein anderes Perl im Fenster des Installers ansehen
+   (`docs/MAINTENANCE.md`, Abschnitt 9.2, Teil D).
+3. Ergebnis der CI in `docs/TESTREPORT.md` eintragen und Freigabestatus anpassen.
+4. Vor dem Release-Tag die CI manuell starten. Der Release-Job (Tag → Entwurf)
    ist noch nie gelaufen.
 
 **Bis das Repository öffentlich ist, keine CI starten** (Actions-Limit des
@@ -168,14 +147,16 @@ Projektbetreibers).
 
 Das Repository wird später öffentlich; es wird **kein** zweites angelegt.
 
-1. Entscheiden, ob die E-Mail-Adresse in den Commits öffentlich sichtbar sein soll.
+1. E-Mail-Adresse in den Commits: **entschieden** (31.12.2026). `terben@astro.uni-bonn.de` bleibt
+   sichtbar wie in den anderen öffentlichen Repositories; Historie nicht umschreiben.
 2. Historie auf Geheimnisse prüfen, Repository öffentlich stellen (sonst sind
    die Releases nicht herunterladbar). Dann ggf. die CI-Auslöser wieder auf Push
    stellen (`MAINTENANCE.md`, 13.3).
 3. CI manuell starten (`gh workflow run build.yml --ref main`). Erst wenn sie
    grün ist, weiter.
 4. Datum in `CHANGELOG.md` („noch nicht veröffentlicht“ ersetzen) und Freigabestatus in
-   `docs/TESTREPORT.md` eintragen, noch vor dem Tag.
+   `docs/TESTREPORT.md` eintragen, Hinweis „noch nicht veröffentlicht“ im README entfernen,
+   alles noch vor dem Tag.
 5. Release-Ablauf in `docs/MAINTENANCE.md` (Abschnitte 10 und 16) befolgen: Tag
    `v1.0.0` pushen, die CI legt einen Release-Entwurf an. Prüfen, ob Installer, `.sha256`
    und das Perl-Quellarchiv `perl-5.44.0.tar.gz` dabei sind, dann veröffentlichen.

@@ -21,7 +21,7 @@ Erste Version.
   ersetzen. Das Setup nennt dabei die störende Datei und lässt sich nach einem
   abgebrochenen Upgrade einfach erneut ausführen.
 * Die Deinstallation entfernt nur eigene Dateien und höchstens den selbst
-  ergänzten PATH-Eintrag.
+  ergänzten PATH-Eintrag. Gelingt das nicht, meldet sie es und merkt sich den Eintrag.
 * Setup meldet Fehler beim Selbsttest oder Schreiben des PATH mit Exitcode 10.
 * Deutsch/Englisch.
 * Herausgeber und Copyright-Inhaber: Thomas Erben.

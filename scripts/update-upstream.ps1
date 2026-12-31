@@ -17,7 +17,7 @@
     Es wird nichts kompiliert oder aus den Downloads gestartet.
 
 .PARAMETER CheckOnly
-    Nur anzeigen, ob es neuere Versionen gibt. Aendert nichts.
+    Nur anzeigen, ob es neuere Versionen gibt. Die Konfiguration bleibt unveraendert.
 
 .PARAMETER PerlVersion
     Bestimmte Perl-Version statt der neuesten stabilen, z. B. 5.44.1.
@@ -49,12 +49,14 @@ $root = Get-RepoRoot
 $configPath = Join-Path $root 'config\upstream.json'
 $cfg = Get-UpstreamConfig
 $downloads = Join-Path $root 'work\downloads'
-$work = New-CleanDirectory (Join-Path $root 'work\update')
 
 function Get-WebText([string]$Url) {
-    $file = Join-Path $work ([guid]::NewGuid().ToString('N'))
-    Invoke-Download -Url $Url -OutFile $file -TimeoutSec 120
-    return [IO.File]::ReadAllText($file, [Text.Encoding]::UTF8)
+    # Eigene Datei je Abruf, damit sich gleichzeitige Laeufe nicht stoeren.
+    $file = Join-Path $root "work\web-$([guid]::NewGuid().ToString('N')).tmp"
+    try {
+        Invoke-Download -Url $Url -OutFile $file -TimeoutSec 120
+        return [IO.File]::ReadAllText($file, [Text.Encoding]::UTF8)
+    } finally { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force } }
 }
 
 # Laedt nach work\downloads (dort findet build.ps1 die Datei wieder) und

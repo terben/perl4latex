@@ -22,7 +22,8 @@
     jeder neuen Perl- oder Compiler-Version verwenden, siehe docs/MAINTENANCE.md.
 
 .PARAMETER Force
-    Neu bauen, auch wenn ein passendes Paket vorhanden ist.
+    Neu bauen, auch wenn ein passendes Paket vorhanden ist. Der Compiler wird dabei
+    aus dem geprueften Archiv frisch entpackt. Fuer Release-Builds verwenden.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\build-perl.ps1
@@ -47,6 +48,22 @@ $perl = $cfg.perl
 $gcc = $cfg.compiler
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 
+# Hilfsfunktionen, die das Ergebnis beeinflussen, gehoeren zur Kennung.
+$helpers = foreach ($name in 'Invoke-Native', 'ConvertTo-CommandLineArgument', 'New-CleanDirectory', 'Write-FileManifest') {
+    Get-StringSha256 ((Get-Command $name -CommandType Function).Definition.Replace("`r`n", "`n"))
+}
+$keyParts = @($perl.sha256, $gcc.sha256, (Get-TextSha256 $PSCommandPath), (Get-TextSha256 (Join-Path $PSScriptRoot 'lib\relocate-config.pl'))) + $helpers
+$key = (Get-StringSha256 ($keyParts -join '|')).Substring(0, 10)
+$buildDir = Join-Path $WorkDir "perl-build\$($perl.version)-$key"
+$package = Join-Path $buildDir 'perl'
+$manifest = Join-Path $buildDir 'files.sha256'
+
+# Vor dem Download pruefen. Perls Windows-Makefile vertraegt keine Leerzeichen und Sonderzeichen im Pfad.
+if ($buildDir -notmatch '^[A-Za-z]:[A-Za-z0-9\\._+-]+$') {
+    throw "Perl laesst sich nur in einem Ordner ohne Leerzeichen, Umlaute und Sonderzeichen bauen: $buildDir. Repository verschieben oder -WorkDir angeben."
+}
+if ($buildDir.Length -gt 100) { throw "Der Build-Ordner ist zu tief verschachtelt (Windows-Pfadlaenge): $buildDir" }
+
 # ---------------------------------------------------------------------------
 Write-Step "Quellcode und Compiler beschaffen (Perl $($perl.version), GCC $($gcc.version))"
 $perlArchive = Join-Path $DownloadDir $perl.archiveFileName
@@ -54,11 +71,6 @@ $gccArchive = Join-Path $DownloadDir $gcc.archiveFileName
 Get-VerifiedDownload -Urls $perl.urls -OutFile $perlArchive -Sha256 $perl.sha256 -Size $perl.size
 Get-VerifiedDownload -Urls $gcc.urls -OutFile $gccArchive -Sha256 $gcc.sha256 -Size $gcc.size
 
-$keyParts = @($perl.sha256, $gcc.sha256, (Get-TextSha256 $PSCommandPath), (Get-TextSha256 (Join-Path $PSScriptRoot 'lib\relocate-config.pl')))
-$key = (Get-StringSha256 ($keyParts -join '|')).Substring(0, 10)
-$buildDir = Join-Path $WorkDir "perl-build\$($perl.version)-$key"
-$package = Join-Path $buildDir 'perl'
-$manifest = Join-Path $buildDir 'files.sha256'
 
 if ((Test-Path -LiteralPath $manifest) -and -not $Force -and -not $RunPerlTests) {
     $problem = Test-FileManifest $package $manifest
@@ -70,17 +82,11 @@ if ((Test-Path -LiteralPath $manifest) -and -not $Force -and -not $RunPerlTests)
     Write-Warning "Vorhandenes Paket ist beschaedigt und wird neu gebaut: $problem"
 }
 
-# Perls Windows-Makefile vertraegt keine Leerzeichen und Sonderzeichen im Pfad.
-if ($buildDir -notmatch '^[A-Za-z]:[A-Za-z0-9\\._+-]+$') {
-    throw "Perl laesst sich nur in einem Ordner ohne Leerzeichen, Umlaute und Sonderzeichen bauen: $buildDir. Repository verschieben oder -WorkDir angeben."
-}
-if ($buildDir.Length -gt 100) { throw "Der Build-Ordner ist zu tief verschachtelt (Windows-Pfadlaenge): $buildDir" }
-
 # ---------------------------------------------------------------------------
 Write-Step 'Entpacken'
 $toolchain = Join-Path $WorkDir "toolchain\$($gcc.sha256.Substring(0, 10))"
 $toolchainReady = Join-Path $toolchain '.vollstaendig'
-if (-not (Test-Path -LiteralPath $toolchainReady)) {
+if ($Force -or -not (Test-Path -LiteralPath $toolchainReady)) {
     Write-Info "Compiler nach $toolchain (dauert einen Moment)"
     New-CleanDirectory $toolchain | Out-Null
     $r = Invoke-Native -FilePath $tar -Arguments @('-xf', $gccArchive, '-C', $toolchain)

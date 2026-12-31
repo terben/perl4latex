@@ -1,13 +1,13 @@
 # Testbericht
 
 **Stand:** 31.12.2026 · Installer `Perl4LaTeX-Setup-1.0.0-perl5.44.0-x64.exe`
-(lokaler Build, SHA-256 `4fd55cd6a6719e7c1fdd182b7f81791c00ff5271a279de4d6e2bc2f3a6352cda`;
+(lokaler Build, SHA-256 `7fd007ace4051b685b3ce8ca77b6e2262d861021f47b6a6260fecc27a65a9def`;
 Builds sind nicht bitgenau reproduzierbar)
 
 > **Freigabestatus: NOCH NICHT produktionsreif freigegeben.** Alle automatisierten
-> Tests sind lokal bestanden. Es fehlen die manuellen Prüfungen der grafischen
-> Oberfläche und der Integration mit VS Code/LaTeX Workshop, ein Test in einer
-> *sauberen* Umgebung und ein Lauf der CI mit dem neuen Build, siehe Abschnitt 4.
+> Tests sind lokal bestanden, ebenso die manuellen Tests von Oberfläche und VS Code
+> (Abschnitt 4). Es fehlt vor allem ein Lauf der CI mit dem neuen Build in einer
+> *sauberen* Umgebung, siehe Abschnitt 5.
 
 Berichte über das frühere Paket mit TLPerl aus TeX Live stehen in der Git-Historie
 (`git show 1815a47:docs/TESTREPORT.md`). Sie gelten für diesen Installer nicht.
@@ -39,13 +39,12 @@ Dieser Lauf fand in einem Probebau statt. Ein zweiter Lauf am selben Tag über
 
 | Lauf | Ergebnis |
 |---|---|
-| Suiten Static und Stage | **14 bestanden, 0 fehlgeschlagen** |
-| Suite Install, Testordner mit Leerzeichen und Umlauten, mit Upgrade von 0.9.0 (Perl 5.42.3) | **34 bestanden, 0 fehlgeschlagen, 0 übersprungen** |
-| Suite Install, Standardordner `%LOCALAPPDATA%\Perl4LaTeX` | **33 bestanden, 0 fehlgeschlagen, 1 übersprungen** (U3, im Lauf darüber abgedeckt) |
+| Freigabelauf (`-Release`): alle Suiten, Testordner mit Leerzeichen und Umlauten, Upgrade von 0.9.0 (Perl 5.42.3), Perl von Git für Windows als anderes Perl | **55 bestanden, 0 fehlgeschlagen, 0 übersprungen** |
+| Suite Install im Standardordner `%LOCALAPPDATA%\Perl4LaTeX` | **34 bestanden, 0 fehlgeschlagen, 1 übersprungen** (U3, kein älterer Installer angegeben) |
 
 | ID | Testfall | Erwartet | Ergebnis |
 |---|---|---|---|
-| S1–S4 | Konfiguration, Skript-Syntax, Kodierung (BOM), Lizenzdateien, `.gitignore` | gültig | bestanden |
+| S1–S5 | Konfiguration, Skript-Syntax, Kodierung (BOM), Lizenzdateien, `.gitignore`, Pfadvergleich an Ordnergrenzen | gültig | bestanden |
 | F1 | Quellcode mit 1 verändertem Byte | Abbruch „falsche SHA-256“ | bestanden |
 | F2 | abgeschnittener Quellcode | Abbruch „falsche Groesse“ | bestanden |
 | F3, F4 | Paket ohne Perl-DLL (ohne/mit passender Dateiliste) | Abbruch, Datei wird genannt | bestanden |
@@ -53,11 +52,15 @@ Dieser Lauf fand in einem Probebau statt. Ein zweiter Lauf am selben Tag über
 | F6 | falsche erwartete Perl-Version | Abbruch | bestanden |
 | F7 | erste Download-Quelle liefert falsche Datei | verworfen, zweite Quelle genutzt | bestanden |
 | F9 | Modul benötigt eine DLL, die nicht zu Windows gehört | Abbruch, DLL wird genannt | bestanden |
+| F10 | Modul benötigt die DLL einer anderen Perl-Version | Abbruch, DLL wird genannt | bestanden |
+| F11 | Inno Setup scheitert beim erneuten Build | Abbruch, vorhandener Installer und Prüfsumme bleiben | bestanden |
+| F12 | Signatur mit nicht vertrauenswürdigem Zertifikat | Abbruch, vorhandener Installer bleibt | bestanden |
 | F0 | belegter fremder Staging-Ordner | verweigert, Datei bleibt | bestanden |
 | F8 | eigener Staging-Ordner | wiederverwendet, keine schreibgeschützten Dateien | bestanden |
+| R1 | kein Perl im System- und Benutzer-PATH vor der Installation | keins | bestanden |
 | I1–I3 | Zielordner mit `Ω α 中文`, mit fremden Dateien, mit `;` | verweigert, nichts verändert | bestanden |
 | I4 | stille Installation ohne Adminrechte | Exit 0, Eintrag nur unter HKCU | bestanden |
-| I5 | installierte Dateien = Build | identische Dateiliste + SHA-256 | bestanden |
+| I5 | installierte Dateien = Build, einschließlich README, JSON und `installed-files.txt` | identische Dateiliste + SHA-256; Liste nennt genau die installierten Dateien und Ordner | bestanden |
 | I6 | Benutzer-PATH | alter Wert zeichengenau + eigener Eintrag | bestanden |
 | I7 | Erkennung anderer Perl-Installationen | im Log protokolliert | bestanden |
 | I8 | `perl -v` in neuem Prozess | v5.44.0 aus Perl4LaTeX | bestanden |
@@ -73,11 +76,13 @@ Dieser Lauf fand in einem Probebau statt. Ein zweiter Lauf am selben Tag über
 | U1, U2 | erneute Installation mit simulierten Altdateien und fremdem Modul | keine Duplikate, Altdateien entfernt, fremde Datei genannt | bestanden |
 | U3 | Upgrade 0.9.0 (Perl 5.42.3) → 1.0.0 (Perl 5.44.0) | ein Eintrag, keine Altdateien | bestanden |
 | U4 | Setup nach abgebrochenem Upgrade | Exit 0, Dateien = Build | bestanden |
-| P1, P2 | anderes Perl (simuliert) vor bzw. hinter Perl4LaTeX im PATH | erkannt, unverändert, Vorrang richtig gemeldet | bestanden |
+| P1, P2 | anderes Perl (echt: Git für Windows, Perl 5.42.2; im Standardordner-Lauf simuliert) vor bzw. hinter Perl4LaTeX im PATH | erkannt, unverändert, Vorrang richtig gemeldet | bestanden |
 | D1–D4 | Deinstallation | nur Eigenes entfernt, PATH zeichengenau wie vorher | bestanden |
 | D5–D8 | Sonderfälle des PATH (Eintrag schon vorhanden, `;` am Ende, kein PATH, REG_SZ) | exakt erhalten bzw. wiederhergestellt | bestanden |
 | D9 | erzwungener Fehler im Selbsttest | Exitcode 10, PATH bleibt erhalten | bestanden |
+| D10 | PATH lässt sich bei der Deinstallation nicht ändern | Fehler im Log, Vermerk bleibt, erneute Deinstallation räumt auf | bestanden |
 | Z1 | ursprünglicher PATH nach den Tests | identisch | bestanden |
+| R2 | jeder Pflichttest ist gelaufen und bestanden | vollständig | bestanden |
 
 Zusätzlich unabhängig vom Testskript geprüft: Der Benutzer-PATH war danach identisch
 mit einer vorher angelegten Kopie; Installationsordner, Registry-Schlüssel und
@@ -88,20 +93,42 @@ Beim Umbau gefundener und behobener Fehler: Perl installiert seine Dateien
 schreibgeschützt (Tests F5 und F9 schlugen deshalb fehl). `stage-perl.ps1` hebt den
 Schreibschutz auf, F8 prüft es.
 
-## 4. Noch NICHT ausgeführt
+Nach dem Review vom 31.12.2026 (Stand `af53503`) wurden Installer und Vergleichsversion mit
+frisch entpacktem Compiler neu gebaut und alle Tests wiederholt. Die Compiler-Einstellungen
+für Perl sind dabei gleich geblieben, deshalb wurde Perls eigene Testsuite (Abschnitt 2) nicht
+erneut ausgeführt. Ein erster Freigabelauf meldete einen Fehler im neuen Test F12: Er erwartete die
+Meldung von `build.ps1`, eine ganz fehlende Signatur lehnt aber schon Inno Setup ab. F12
+signiert jetzt mit einem nicht vertrauenswürdigen Testzertifikat und prüft damit `build.ps1`.
+
+## 4. Manuelle Tests
+
+Durchgeführt vom Projektbetreiber am 31.12.2026 auf dem Entwicklungsrechner (Abschnitt 1),
+VS Code 1.151.1, LaTeX Workshop 10.21.1:
+
+| Schritt | Ergebnis |
+|---|---|
+| `latexmk` und `perl` in VS Code vor der Installation | schlagen wie erwartet fehl |
+| Installation mit dem Installer | erfolgreich |
+| VS Code neu gestartet, `latexmk` und `perl` aufgerufen | werden gefunden |
+| LaTeX-Datei in VS Code übersetzt | erfolgreich |
+| Deinstallation | erfolgreich; danach geprüft: Ordner, Registry-Einträge und PATH-Eintrag entfernt, PATH wie vorher |
+| Version 0.9.0 auf Englisch installiert (`/LANG=en`) | erfolgreich |
+| Upgrade auf 1.0.0 | erfolgreich |
+| Formatieren mit `latexindent` in VS Code | erfolgreich |
+| Ungeeigneter Ordner `C:\Test;Ordner` | wird mit Meldung abgelehnt |
+
+## 5. Noch NICHT ausgeführt
 
 | Test | Warum offen | Wie |
 |---|---|---|
-| Grafische Oberfläche (Doppelklick, Sprache DE/EN, Ordnerseite, Hinweistext zu anderem Perl, Erfolgsmeldung, Fehlermeldungen) | Alle automatischen Tests laufen still (`/VERYSILENT`) | `MAINTENANCE.md`, Abschnitt 9 |
-| VS Code + LaTeX Workshop: Speichern → PDF | GUI nicht automatisierbar; nur das Kommando wurde nachgestellt (L6) | dito |
-| Saubere Umgebung (Windows-Sandbox/VM ohne Perl, MiKTeX frisch installiert) | Entwicklungsrechner ist nicht „sauber“ | dito |
-| Deinstallation über „Einstellungen → Apps“ (GUI) | nur still getestet | dito |
+| Hinweis auf ein anderes Perl im Fenster des Installers | Erkennung automatisch geprüft (P1, P2), Anzeige noch nicht angesehen | `MAINTENANCE.md`, Abschnitt 9.2 |
+| Saubere Umgebung ohne Perl, MiKTeX frisch installiert | kein zweiter Rechner vorhanden; die CI prüft das ohne Oberfläche und VS Code | `MAINTENANCE.md`, Abschnitt 13 |
 | CI mit dem neuen Build, darin echtes Strawberry Perl | wird erst mit dem öffentlichen Repository gestartet | `MAINTENANCE.md`, Abschnitt 13 |
 | Release-Job der CI (Tag → Release-Entwurf) | wird erst beim ersten Tag ausgeführt | beim Release prüfen |
 | Windows 11, ARM64, systemweit installiertes MiKTeX | nicht verfügbar | Sandbox/VM |
 | Signierter Installer | kein Zertifikat | `MAINTENANCE.md`, Abschnitt 14 |
 
-## 5. Bekannte Einschränkungen
+## 6. Bekannte Einschränkungen
 
 * Perl4LaTeX funktioniert nur in Pfaden, die in der Windows-ANSI-Codepage darstellbar
   sind; der Installer verhindert ungeeignete Pfade (dann z. B. `C:\Perl4LaTeX` wählen).

@@ -18,6 +18,7 @@ licensed; that license does **not** apply to the components listed below.
 | zlib | einkompiliert in Compress::Raw::Zlib | zlib-Lizenz | `bundled/zlib-LICENSE.txt` |
 | bzip2/libbzip2 | einkompiliert in Compress::Raw::Bzip2 | bzip2-Lizenz (BSD-artig) | `bundled/bzip2-LICENSE.txt` |
 | Unicode Character Database | `perl/lib/unicore`, Unicode-Tabellen in Perl | Unicode License | `bundled/Unicode-LICENSE.txt` |
+| 20 Zeichensatztabellen von Unicode, Inc. (ISO-8859-Reihe, KOI8-R/-U, Adobe Standard/Symbol/Zapf Dingbats) | einkompiliert in Encode (`perl/lib/auto/Encode`) | ältere Unicode-Hinweise von 1991 bis 2011, je Tabelle aufgeführt | `bundled/Unicode-mappings-NOTICE.txt` |
 | GCC-Laufzeitbibliotheken (libgcc, libstdc++) | statisch eingebunden | GPL 3 **mit** GCC Runtime Library Exception 3.1 | `compiler/GCC-COPYING3.txt`, `compiler/GCC-COPYING.RUNTIME.txt` |
 | MinGW-w64-Laufzeit | statisch eingebunden | mehrere freizügige Lizenzen, siehe Text | `compiler/MinGW-w64-runtime-COPYING.txt` |
 | winpthreads (Teil von MinGW-w64) | statisch eingebunden | MIT/BSD | `compiler/winpthreads-COPYING.txt` |
@@ -35,7 +36,9 @@ C-Laufzeit (Universal C Runtime).
 * Compiler: WinLibs GCC 16.2.0 mit MinGW-w64 14.0.0 (UCRT), Release r3,
   <https://github.com/brechtsanders/winlibs_mingw/releases>
 * Bauanleitung und alle Skripte:
-  <https://github.com/terben/perl4latex>, Datei `scripts/build-perl.ps1`
+  <https://github.com/terben/perl4latex>, Datei `scripts/build-perl.ps1`. Der Stand zu genau
+  dieser Installer-Version steht unter dem Tag, den die installierte `README.txt` nennt.
+  Dem Release liegt außerdem das unveränderte Perl-Quellarchiv bei.
 
 ## Änderungen gegenüber einer normalen Perl-Installation / Modifications
 

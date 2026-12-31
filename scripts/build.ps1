@@ -29,6 +29,10 @@
       'signtool.exe sign /fd sha256 /tr http://timestamp.example /td sha256 /a $f'
     Ohne diesen Parameter wird ein unsignierter Installer gebaut.
 
+.PARAMETER ExpectedSigner
+    Pflicht zusammen mit -SignToolCommand: Name, der im Zertifikat des Unterzeichners
+    stehen muss. Der Build bricht ab, wenn die Signatur ungueltig ist oder nicht passt.
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 #>
@@ -40,6 +44,7 @@ param(
     [string]$VersionOverride,
     [string]$IsccPath,
     [string]$SignToolCommand,
+    [string]$ExpectedSigner,
     [string]$StageDir
 )
 
@@ -47,6 +52,7 @@ param(
 
 $root = Get-RepoRoot
 $project = Get-ProjectConfig
+if ($SignToolCommand -and -not $ExpectedSigner) { throw '-SignToolCommand braucht -ExpectedSigner (Name des Unterzeichners im Zertifikat).' }
 if (-not $OutputDir) { $OutputDir = Join-Path $root 'dist' }
 if (-not $StageDir) { $StageDir = Join-Path $root 'work\stage' }
 
@@ -106,8 +112,11 @@ $iscc = Find-Iscc $IsccPath (Join-Path $env:LOCALAPPDATA ("Programs\Inno Setup {
 Write-Info "ISCC: $iscc (festgelegte Version $innoVersion, wird beim Kompilieren geprueft)"
 if (-not (Test-Path -LiteralPath $OutputDir)) { New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null }
 $OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path.TrimEnd('\')
-$exe = Join-Path $OutputDir "$baseName.exe"
-foreach ($old in @($exe, "$exe.sha256")) { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force } }
+# Zuerst in einen eigenen Ordner bauen: Scheitert der Build, bleibt ein vorhandener
+# (getesteter) Installer samt Pruefsumme erhalten.
+$newDir = New-CleanDirectory (Join-Path $OutputDir ".neu-$([guid]::NewGuid().ToString('N').Substring(0, 8))")
+$exe = Join-Path $newDir "$baseName.exe"
+try {
 
 $isccArgs = @(
     '/Q',
@@ -119,7 +128,7 @@ $isccArgs = @(
     "/DProjectUrl=$($project.projectUrl)",
     "/DPerlVersion=$($info.perlVersion)",
     "/DStageDir=$stageFull",
-    "/DOutputDir=$OutputDir",
+    "/DOutputDir=$newDir",
     "/DOutputBaseFilename=$baseName",
     "/DMaxRelPathLen=$maxRel",
     "/DInnoVersionRequired=$innoVersion"
@@ -145,8 +154,16 @@ $hash = Get-Sha256 $exe
 [IO.File]::WriteAllText("$exe.sha256", "$hash *$baseName.exe`n", (New-Object Text.UTF8Encoding $false))
 if ($SignToolCommand) {
     $sig = Get-AuthenticodeSignature -LiteralPath $exe
-    Write-Info "Authenticode-Status: $($sig.Status)"
+    if ($sig.Status -ne 'Valid') { throw "Signatur des Installers ist nicht gueltig: $($sig.Status)" }
+    if (-not $sig.SignerCertificate.Subject.Contains($ExpectedSigner)) { throw "Unerwarteter Unterzeichner: $($sig.SignerCertificate.Subject)" }
+    Write-Ok "Signatur gueltig: $($sig.SignerCertificate.Subject)"
 }
+$final = Join-Path $OutputDir "$baseName.exe"
+if (Test-Path -LiteralPath "$final.sha256") { Remove-Item -LiteralPath "$final.sha256" -Force }
+Move-Item -LiteralPath $exe -Destination $final -Force
+Move-Item -LiteralPath "$exe.sha256" -Destination "$final.sha256" -Force
+$exe = $final
+} finally { Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue }
 
 Write-Step 'Fertig'
 Write-Ok "Installer: $exe"

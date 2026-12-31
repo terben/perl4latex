@@ -49,7 +49,7 @@ jobs:
           path: |
             work/perl-build/*/perl
             work/perl-build/*/files.sha256
-          key: perl-${{ hashFiles('config/upstream.json', 'tests/upgrade-baseline/*.json', 'scripts/build-perl.ps1', 'scripts/lib/relocate-config.pl') }}
+          key: perl-${{ hashFiles('config/upstream.json', 'tests/upgrade-baseline/*.json', 'scripts/build-perl.ps1', 'scripts/lib/common.ps1', 'scripts/lib/relocate-config.pl') }}
 
       - name: Inno Setup installieren (festgelegte Version, Hash + Signatur geprueft)
         run: ./scripts/install-build-tools.ps1
@@ -62,29 +62,32 @@ jobs:
 
       # Die Runner-Images enthalten Strawberry Perl im System-PATH. Fuer einen
       # aussagekraeftigen Test ("kein Perl vorhanden") werden alle Ordner mit
-      # perl.exe aus dem System-PATH der Registry genommen. Strawberry Perl wird
-      # danach im Test "anderes Perl vorhanden" gezielt wieder verwendet.
-      - name: Vorinstalliertes Perl aus dem System-PATH entfernen (nur Runner)
+      # perl.exe aus dem System- und dem Benutzer-PATH der Registry genommen. Strawberry
+      # Perl wird danach im Test "anderes Perl vorhanden" (P1) gezielt wieder verwendet.
+      # Fehlt es im Runner-Image, schlaegt der Lauf fehl: Dann hier eines bereitstellen.
+      - name: Vorinstalliertes Perl aus dem PATH entfernen (nur Runner)
         run: |
-          $m = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-          $removed = @(); $keep = @()
-          foreach ($d in $m -split ';') {
-            if ($d -and (Test-Path -LiteralPath (Join-Path ([Environment]::ExpandEnvironmentVariables($d)) 'perl.exe'))) { $removed += $d } else { $keep += $d }
+          $removed = @()
+          foreach ($scope in 'Machine', 'User') {
+            $keep = @()
+            foreach ($d in [string][Environment]::GetEnvironmentVariable('Path', $scope) -split ';') {
+              if ($d -and (Test-Path -LiteralPath (Join-Path ([Environment]::ExpandEnvironmentVariables($d)) 'perl.exe'))) { $removed += $d } else { $keep += $d }
+            }
+            [Environment]::SetEnvironmentVariable('Path', ($keep -join ';'), $scope)
           }
-          [Environment]::SetEnvironmentVariable('Path', ($keep -join ';'), 'Machine')
           "Entfernt: $($removed -join ', ')"
-          $other = $removed | Where-Object { $_ -match 'Strawberry' } | Select-Object -First 1
-          if ($other) { "OTHER_PERL_BIN=$other" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          $other = @($removed) + 'C:\Strawberry\perl\bin' | Where-Object { $_ -match 'Strawberry' -and (Test-Path -LiteralPath (Join-Path $_ 'perl.exe')) } | Select-Object -First 1
+          if (-not $other) { throw 'Kein Strawberry Perl auf dem Runner gefunden. Test P1 (echtes anderes Perl) ist nicht moeglich.' }
+          "OTHER_PERL_BIN=$other" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: MiKTeX installieren (nur Testumgebung)
         run: ./tests/ci/install-miktex.ps1
 
-      - name: Tests ausfuehren
+      # -Release: Jeder Pflichttest muss gelaufen und bestanden sein.
+      - name: Tests ausfuehren (Freigabelauf)
         run: |
           $prev = (Get-ChildItem work/baseline-dist/Perl4LaTeX-Setup-*.exe | Select-Object -First 1).FullName
-          $testArgs = @{ PreviousInstaller = $prev; RequireLatex = $true }
-          if ($env:OTHER_PERL_BIN) { $testArgs.OtherPerlDir = $env:OTHER_PERL_BIN }
-          ./scripts/test.ps1 @testArgs
+          ./scripts/test.ps1 -Release -PreviousInstaller $prev -OtherPerlDir $env:OTHER_PERL_BIN
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Der unveraenderte Perl-Quellcode liegt Releases als eigene Datei bei

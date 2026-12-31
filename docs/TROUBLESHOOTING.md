@@ -1,11 +1,32 @@
 # Problemlösung
 
-## „perl“ bzw. „latexmk“ wird nicht gefunden
+## Welches Programm fehlt: Latexmk oder Perl?
 
-**Meldungen:**
-* `perl : Die Benennung "perl" wurde nicht als Name eines Cmdlet … erkannt`
-* `MiKTeX could not find the script engine 'perl' which is required to execute 'latexmk'.`
-* In VS Code (LaTeX Workshop): `spawn latexmk ENOENT` oder obige MiKTeX-Meldung.
+Öffnen Sie ein **neues** PowerShell-Fenster und geben Sie beide Befehle ein:
+
+```powershell
+Get-Command latexmk
+Get-Command perl
+```
+
+| Ergebnis | Typische Meldung | Weiter bei |
+|---|---|---|
+| `latexmk` wird nicht gefunden | `spawn latexmk ENOENT` in VS Code | „Latexmk wird nicht gefunden“ |
+| `perl` wird nicht gefunden | `MiKTeX could not find the script engine 'perl' which is required to execute 'latexmk'.` | „Perl wird nicht gefunden“ |
+| beide werden gefunden, nur VS Code meldet einen Fehler | eine der beiden Meldungen | **alle** VS-Code-Fenster schließen und VS Code neu starten |
+
+## Latexmk wird nicht gefunden
+
+Latexmk gehört zu **MiKTeX**. Perl4LaTeX neu zu installieren hilft hier nicht.
+
+1. Ist MiKTeX installiert? Wenn nicht: <https://miktex.org/download>.
+2. In der MiKTeX Console unter „Pakete“ nach `latexmk` suchen und es installieren.
+3. Alle VS-Code- und PowerShell-Fenster schließen und neu öffnen. Hilft das nicht:
+   abmelden und wieder anmelden.
+
+## Perl wird nicht gefunden
+
+**Weitere Meldung:** `perl : Die Benennung "perl" wurde nicht als Name eines Cmdlet … erkannt`
 
 **Ursache (fast immer):** Das Programm wurde **vor** der Installation gestartet und
 kennt den geänderten PATH noch nicht. Windows gibt neue Umgebungsvariablen nur an
@@ -90,6 +111,13 @@ Erscheint `Can't locate YAML/Tiny.pm in @INC`, wird ein anderes Perl verwendet (
   `PERL5LIB` bzw. `PERL5OPT` ist gesetzt (siehe „Can't locate …“ oben).
   **Beheben Sie die Ursache und führen Sie den Installer danach erneut aus.**
   Bei einer Erstinstallation steht Perl4LaTeX bis dahin nicht im PATH.
+
+## Der PATH-Eintrag bleibt nach der Deinstallation stehen
+
+Meldet die Deinstallation, dass sie den Eintrag nicht entfernen konnte, löschen Sie ihn von
+Hand: **Systemsteuerung → System → Erweiterte Systemeinstellungen → Umgebungsvariablen**,
+im oberen Bereich `Path` bearbeiten und den Ordner `…\Perl4LaTeX\perl\bin` entfernen. Er
+schadet nicht, ist aber überflüssig.
 
 ## Latexmk läuft, aber Biber fehlt
 

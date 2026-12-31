@@ -14,7 +14,8 @@ anderes Perl installiert haben, zum Beispiel [Strawberry Perl](https://strawberr
 
 ## Perl4LaTeX in Kürze
 
-* Eine Datei (≈ 8 MB), alles enthalten, funktioniert ohne Internetverbindung
+* Eine Datei (≈ 8 MB), alles enthalten: Nach dem Herunterladen braucht die Installation
+  keine Internetverbindung
 * Auch das Formatieren mit `latexindent` funktioniert
 * Keine Administratorrechte, keine weiteren Programme nötig
 * Installiert nach `%LOCALAPPDATA%\Perl4LaTeX`, ergänzt den Benutzer-PATH
@@ -26,6 +27,9 @@ anderes Perl installiert haben, zum Beispiel [Strawberry Perl](https://strawberr
 
 ## Installation
 
+> **Hinweis:** Version 1.0.0 ist noch nicht veröffentlicht und wird gerade getestet
+> (Release-Kandidat). Bis zur Freigabe führt der Download-Link unten noch zu keiner Datei.
+
 Voraussetzung: Windows 10 oder 11 (64 Bit). MiKTeX kann vorher oder nachher
 installiert werden.
 
@@ -34,7 +38,8 @@ installiert werden.
 2. Die Datei ausführen und den Anweisungen folgen.
 3. Alle VS-Code-Fenster schließen und VS Code neu starten.
 
-Zur Kontrolle in einem **neuen** PowerShell-Fenster eingeben:
+Zur Kontrolle in einem **neuen** PowerShell-Fenster eingeben (`latexmk -v` erst, wenn auch
+MiKTeX installiert ist):
 
 ```powershell
 perl -v
@@ -53,7 +58,7 @@ Perl wird aus dem unveränderten offiziellen Quellcode mit GCC (MinGW-w64)
 gebaut und mit Inno Setup verpackt. Quellcode und Compiler sind mit Version und
 Prüfsumme festgelegt. Vorher muss nichts installiert werden. Nötig sind nur Windows 10
 oder 11 (64 Bit), eine Internetverbindung und einige GB freier Platz. Das Repository muss
-in einem Ordner ohne Leerzeichen und Umlaute liegen. Dann genügen zwei Befehle:
+in einem Ordner ohne Leerzeichen und Umlaute liegen, zum Beispiel `D:\git\perl4latex`. Dann genügen zwei Befehle:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-build-tools.ps1

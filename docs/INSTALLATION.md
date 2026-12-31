@@ -38,10 +38,19 @@ Sie ein:
 
 ```powershell
 perl -v
+```
+
+Erwartet: `This is perl 5, version 44 …`. Das funktioniert direkt nach der Installation
+von Perl4LaTeX.
+
+Ist auch **MiKTeX** installiert, prüfen Sie zusätzlich Latexmk:
+
+```powershell
 latexmk -v
 ```
 
-Erwartet: `This is perl 5, version 44 …` bzw. `Latexmk, John Collins, … Version 4.…`.
+Erwartet: `Latexmk, John Collins, … Version 4.…`. Fehlt MiKTeX noch, wird `latexmk` nicht
+gefunden. Das ist dann kein Fehler von Perl4LaTeX.
 
 ## Was macht der Installer genau?
 
@@ -61,6 +70,9 @@ sauber ersetzt.
 Nur wenn Sie selbst Dateien in den Perl4LaTeX-Ordner gelegt haben, hält das Setup an
 und nennt die betreffende Datei. Verschieben Sie sie an einen anderen Ort und
 starten Sie das Setup erneut.
+
+**Achtung:** Haben Sie mitgelieferte Dateien selbst **verändert**, gehen diese Änderungen
+beim Aktualisieren ohne Rückfrage verloren. Sichern Sie sie vorher an einem anderen Ort.
 
 ## Deinstallieren
 

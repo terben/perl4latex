@@ -46,6 +46,11 @@ sub imports {
     return @dll;
 }
 
+# Das Skript laeuft mit dem zu pruefenden Perl. Nur dessen eigene DLL ist zulaessig,
+# nicht die einer anderen Perl-Version.
+my $own_dll = sprintf 'perl%vd', $^V;
+$own_dll =~ s/^perl(\d+)\.(\d+)\..*/perl$1$2.dll/;
+
 my $root = shift or die "Aufruf: check-imports.pl ORDNER\n";
 my $count = 0;
 my %foreign;
@@ -54,7 +59,7 @@ find({ no_chdir => 1, wanted => sub {
     my $file = $_;
     $count++;
     for my $dll (imports($file)) {
-        next if $windows{$dll} || $dll =~ /^api-ms-win-/ || $dll =~ /^perl5\d+\.dll$/;
+        next if $windows{$dll} || $dll =~ /^api-ms-win-/ || $dll eq $own_dll;
         $foreign{$dll} = $file;
     }
 } }, $root);

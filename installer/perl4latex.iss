@@ -115,6 +115,8 @@ en.SelfTestFailed=Perl4LaTeX was copied, but the self-test failed: perl.exe coul
 de.SelfTestFailed=Perl4LaTeX wurde kopiert, aber der Selbsttest ist fehlgeschlagen: perl.exe konnte nicht gestartet werden oder seine Module nicht laden.%n%nMögliche Ursachen: Eine Sicherheitssoftware hat das Programm blockiert, oder die Umgebungsvariable PERL5LIB verweist auf eine andere Perl-Installation.%n%nBitte beheben Sie die Ursache und führen Sie dieses Setup danach erneut aus. Erst nach einem erfolgreichen Selbsttest wird Perl4LaTeX in den PATH eingetragen.%n%nSiehe „Problemlösung“ in der Anleitung.
 en.PathWriteFailed=The PATH of your user account could not be changed. Please add the following folder manually:%n%n%1
 de.PathWriteFailed=Der PATH Ihres Benutzerkontos konnte nicht geändert werden. Bitte fügen Sie folgenden Ordner manuell hinzu:%n%n%1
+en.UninstallPathFailed=Perl4LaTeX could not remove its entry from the PATH of your user account. Please remove this folder from the PATH manually:%n%n%1
+de.UninstallPathFailed=Der Eintrag von Perl4LaTeX konnte nicht aus dem PATH Ihres Benutzerkontos entfernt werden. Bitte entfernen Sie diesen Ordner manuell aus dem PATH:%n%n%1
 
 en.ErrUpgrade=The folder contains a Perl4LaTeX installation that Setup cannot upgrade:%n%n%1%n%nPlease uninstall Perl4LaTeX first (Windows Settings > Apps). Then move any files remaining in this folder to another place and start this Setup again.
 de.ErrUpgrade=Der Ordner enthält eine Perl4LaTeX-Installation, die das Setup nicht aktualisieren kann:%n%n%1%n%nBitte deinstallieren Sie Perl4LaTeX zuerst (Windows-Einstellungen > Apps). Verschieben Sie danach übrig gebliebene Dateien aus diesem Ordner an einen anderen Ort und starten Sie dieses Setup erneut.
@@ -486,13 +488,24 @@ begin
   else Result := False;
 end;
 
-procedure RemoveRecordedPathEntry(const Entry: String);
+{ Liefert False, wenn der eigene Eintrag moeglicherweise noch im PATH steht. }
+function RemoveRecordedPathEntry(const Entry: String): Boolean;
 var
   OldPath, NewPath: String;
-  Created: Cardinal;
+  Created, Kind, Size: Cardinal;
 begin
+  Result := True;
   if Entry = '' then Exit;
-  if not RegQueryStringValue(HKCU, UserEnvKey, 'Path', OldPath) then Exit;
+  if not RegQueryStringValue(HKCU, UserEnvKey, 'Path', OldPath) then
+  begin
+    { Nur wenn der Wert nicht existiert (Status 2), ist nichts zu tun. Sonst ist er
+      nicht lesbar: Zugriff verweigert oder unerwarteter Registry-Typ. }
+    Size := 0;
+    Kind := 0;
+    Result := RegGetValueType(-2147483647, UserEnvKey, 'Path', $1000FFFF, Kind, 0, Size) = 2;
+    if not Result then Log('FEHLER: Benutzer-PATH ist nicht lesbar; eigener Eintrag nicht entfernt: ' + Entry);
+    Exit;
+  end;
   NewPath := RemoveFromPathList(OldPath, Entry);
   if NewPath = OldPath then
   begin
@@ -501,12 +514,16 @@ begin
   end;
   if (NewPath = '') and RegQueryDWordValue(HKCU, StateKey, 'PathValueCreated', Created) and (Created = 1) then
   begin
-    RegDeleteValue(HKCU, UserEnvKey, 'Path');
-    Log('Benutzer-PATH war vor der Installation nicht vorhanden und wurde wieder entfernt.');
+    Result := RegDeleteValue(HKCU, UserEnvKey, 'Path');
+    if Result then
+      Log('Benutzer-PATH war vor der Installation nicht vorhanden und wurde wieder entfernt.')
+    else
+      Log('FEHLER: Benutzer-PATH konnte nicht entfernt werden: ' + Entry);
   end
   else
   begin
-    if WriteUserPath(NewPath) then
+    Result := WriteUserPath(NewPath);
+    if Result then
       Log('Eigenen Eintrag aus dem Benutzer-PATH entfernt: ' + Entry)
     else
       Log('FEHLER: Eigener Eintrag konnte nicht aus dem Benutzer-PATH entfernt werden: ' + Entry);
@@ -524,7 +541,13 @@ begin
     (z. B. Installation mit /DIR an einen neuen Ort), diesen zuerst entfernen. }
   if RegQueryStringValue(HKCU, StateKey, 'PathEntry', Recorded) and (NormalizeDir(Recorded) <> NormalizeDir(Dir)) then
   begin
-    RemoveRecordedPathEntry(Recorded);
+    if not RemoveRecordedPathEntry(Recorded) then
+    begin
+      { Vermerk behalten, damit der alte Eintrag spaeter entfernt werden kann. }
+      SetupProblem := FmtMessage(CustomMessage('PathWriteFailed'), [Dir]);
+      SuppressibleMsgBox(SetupProblem, mbError, MB_OK, IDOK);
+      Exit;
+    end;
     RegDeleteValue(HKCU, StateKey, 'PathEntry');
   end;
 
@@ -653,15 +676,25 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Entry: String;
+  Removed: Boolean;
 begin
   if CurUninstallStep = usUninstall then
   begin
     { Nur den Eintrag entfernen, den der Installer nachweislich selbst
       hinzugefuegt hat. Manuell angelegte Eintraege bleiben bestehen. }
+    Removed := True;
     if RegQueryStringValue(HKCU, StateKey, 'PathEntry', Entry) then
-      RemoveRecordedPathEntry(Entry)
+      Removed := RemoveRecordedPathEntry(Entry)
     else
       Log('Kein vom Installer angelegter PATH-Eintrag vermerkt; PATH bleibt unveraendert.');
+    if not Removed then
+    begin
+      { Vermerk ueber den PATH-Eintrag behalten: Eine erneute Installation und
+        Deinstallation kann ihn dann noch entfernen. }
+      RegDeleteValue(HKCU, StateKey, 'InstallDir');
+      SuppressibleMsgBox(FmtMessage(CustomMessage('UninstallPathFailed'), [Entry]), mbError, MB_OK, IDOK);
+      Exit;
+    end;
     RegDeleteKeyIncludingSubkeys(HKCU, StateKey);
     RegDeleteKeyIfEmpty(HKCU, 'Software\Perl4LaTeX');
   end;

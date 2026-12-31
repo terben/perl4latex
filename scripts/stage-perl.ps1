@@ -145,7 +145,7 @@ if ($archname -ne $cfg.perl.expectedArchname) {
     throw "Perl-Architektur $archname entspricht nicht der Konfiguration ($($cfg.perl.expectedArchname))."
 }
 foreach ($p in $lines[2..($lines.Count - 1)]) {
-    if (-not ($p -replace '/', '\').StartsWith($perlDir, [StringComparison]::OrdinalIgnoreCase)) {
+    if (-not (Test-PathInside $p $perlDir)) {
         throw "Perl verwendet einen Pfad ausserhalb des eigenen Ordners: $p"
     }
 }
@@ -198,6 +198,23 @@ $licDir = Join-Path $StageDir 'licenses'
 Copy-Item -LiteralPath (Join-Path $root 'licenses') -Destination $licDir -Recurse
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $licDir 'INSTALLER-LICENSE.txt')
 Get-ChildItem -LiteralPath $licDir -Recurse -File -Force | ForEach-Object { $_.IsReadOnly = $false }
+# THIRD-PARTY-NOTICES.md nennt die Versionen aus config\upstream.json. Hier pruefen, dass
+# sie dort stehen, und bei einer anderen Konfiguration (Upgrade-Test) durch deren Werte ersetzen.
+$noticesFile = Join-Path $licDir 'THIRD-PARTY-NOTICES.md'
+$notices = [IO.File]::ReadAllText($noticesFile, [Text.Encoding]::UTF8)
+$main = Get-UpstreamConfig
+$pairs = @(,@("Perl $($main.perl.version)", "Perl $($cfg.perl.version)")) + @(,@(@($main.perl.urls)[0], @($cfg.perl.urls)[0])) +
+    @(,@($main.perl.sha256, $cfg.perl.sha256)) + @(,@("GCC $($main.compiler.version)", "GCC $($cfg.compiler.version)"))
+foreach ($m in @($main.modules)) {
+    $active = @($cfg.modules | Where-Object { $_.name -eq $m.name })
+    if ($active.Count -ne 1) { throw "Zusatzmodul $($m.name) fehlt in der Konfiguration." }
+    $pairs += ,@("$($m.name) $($m.version)", "$($m.name) $($active[0].version)")
+}
+foreach ($p in $pairs) {
+    if (-not $notices.Contains($p[0])) { throw "licenses\THIRD-PARTY-NOTICES.md nennt nicht '$($p[0])'. Datei an config\upstream.json anpassen." }
+    $notices = $notices.Replace($p[0], $p[1])
+}
+[IO.File]::WriteAllText($noticesFile, $notices, (New-Object Text.UTF8Encoding $false))
 foreach ($f in Get-RequiredLicenseFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $licDir $f))) { throw "Lizenzdatei fehlt: licenses\$f" }
 }
